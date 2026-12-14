@@ -3,6 +3,7 @@
 
 #include <jni.h>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -35,7 +36,7 @@ Java_com_fakeskyline_gsfm_NativeBridge_inspectMdl(
         if (gsfm_studio_get_texture(&view, i, &texture)) ++validTextures;
     }
     const std::string report =
-        "GoldSrc Studio MDL v10\\n" + std::string(header.name) +
+        "GoldSrc Studio MDL v10\\n" + std::string(header.name, strnlen(header.name, sizeof(header.name))) +
         "\\nBones: " + std::to_string(validBones) +
         "  |  Sequences: " + std::to_string(header.num_sequences) +
         "\\nTextures: " + std::to_string(validTextures) +
