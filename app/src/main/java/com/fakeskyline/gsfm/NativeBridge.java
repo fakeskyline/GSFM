@@ -38,4 +38,5 @@ public final class NativeBridge {
     public static native void nativeViewportSetQuality(int quality);
     public static native void nativeViewportSetLight(float x,float y,float z,float r,float g,float b,float power);
     public static native void nativeViewportSetSceneCamera(float[] camera,boolean enabled);
+    public static native float[] nativeViewportProjectPoint(float x,float y,float z);
 }
