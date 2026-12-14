@@ -89,7 +89,18 @@ extern "C" void GSFM_ViewportSetActors(int count){std::lock_guard<std::mutex>l(s
 extern "C" void GSFM_ViewportSetActorPosition(int i,float x,float y,float z){std::lock_guard<std::mutex>l(stateMutex);if(i<0||i>=actorCount)return;transforms[(size_t)i].p[0]=x;transforms[(size_t)i].p[1]=y;transforms[(size_t)i].p[2]=z;}
 extern "C" void GSFM_ViewportSetActorTransform(int i,const float*t){if(!t)return;std::lock_guard<std::mutex>l(stateMutex);if(i<0||i>=actorCount)return;auto&v=transforms[(size_t)i];for(int k=0;k<3;k++){v.p[k]=t[k];v.r[k]=t[k+3];v.s[k]=std::clamp(t[k+6],.02f,100.f);}}
 extern "C" void GSFM_ViewportSetActorPrimitive(int i,int type){std::lock_guard<std::mutex>l(stateMutex);if(i>=0&&i<actorCount)primitiveTypes[(size_t)i]=std::clamp(type,0,4);}
-extern "C" void GSFM_ViewportSetModel(const float*data,int count,const uint8_t*rgba,int w,int h){std::lock_guard<std::mutex>l(stateMutex);modelVertices.clear();if(data&&count>0){modelVertices.resize((size_t)count);for(int i=0;i<count;i++){const float*p=data+(size_t)i*8;modelVertices[(size_t)i]=vertex(p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7]);}}modelWidth=w;modelHeight=h;modelRgba.clear();if(rgba&&w>0&&h>0&&(size_t)w*(size_t)h<=16777216u)modelRgba.assign(rgba,rgba+(size_t)w*(size_t)h*4u);textureDirty=true;}
+extern "C" void GSFM_ViewportSetTexture(const uint8_t*rgba,int w,int h){
+ std::lock_guard<std::mutex>l(stateMutex);modelWidth=w;modelHeight=h;modelRgba.clear();
+ if(rgba&&w>0&&h>0&&(size_t)w*(size_t)h<=16777216u)modelRgba.assign(rgba,rgba+(size_t)w*(size_t)h*4u);
+ textureDirty=true;
+}
+extern "C" void GSFM_ViewportSetModel(const float*data,int count,const uint8_t*rgba,int w,int h){
+ std::lock_guard<std::mutex>l(stateMutex);modelVertices.clear();
+ if(data&&count>0){modelVertices.resize((size_t)count);for(int i=0;i<count;i++){const float*p=data+(size_t)i*8;modelVertices[(size_t)i]=vertex(p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7]);}}
+ modelWidth=w;modelHeight=h;modelRgba.clear();
+ if(rgba&&w>0&&h>0&&(size_t)w*(size_t)h<=16777216u)modelRgba.assign(rgba,rgba+(size_t)w*(size_t)h*4u);
+ textureDirty=true;
+}
 extern "C" void GSFM_ViewportDraw(){
  ensureProgram();if(!program)return;glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  float cy,cp,px,py;int count,q;std::vector<Transform> ts;std::vector<int> types;std::vector<V> imported;
