@@ -2,6 +2,18 @@ package com.fakeskyline.gsfm
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.graphics.Bitmap
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.os.Build
+import android.view.PixelCopy
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -21,7 +33,8 @@ import kotlin.math.max
 
 class MainActivity : Activity() {
     companion object { private const val PICK_MODEL = 4102
-        private const val PICK_TEXTURE = 4104 }
+        private const val PICK_TEXTURE = 4104
+        private const val PICK_EXPORT = 4105 }
     private data class SceneItem(val id: Int, val name: String, val primitive: Int)
     private val items = mutableListOf<SceneItem>()
     private lateinit var renderer: SceneRenderer
