@@ -48,6 +48,7 @@ class MainActivity : Activity() {
     private var selectedIndex = 0
     private var currentTransform = floatArrayOf(0f,.55f,0f,0f,0f,0f,1f,1f,1f)
     private var tool = "MOVE"
+    private var cameraEnabled = false
     private var frame = 0
     private var fps = 24
     private var quality = 2
@@ -158,6 +159,7 @@ class MainActivity : Activity() {
         addView(assetButton("△ Triangle"){addPrimitive("Triangle",2)})
         addView(assetButton("◉ Sphere"){addPrimitive("Sphere",3)})
         addView(assetButton("✦ Point Light"){addPrimitive("Point Light",4)})
+        addView(assetButton("▱ Camera"){addCamera()})
         addView(assetButton("Import GoldSrc"){pickModel()})
         addView(assetButton("Load _T.mdl"){pickTextureMdl()})
         addView(assetButton("Load Seq Group 1"){pickSequenceGroup()})
@@ -246,6 +248,32 @@ class MainActivity : Activity() {
         }
     }
 
+
+    private fun addCamera() {
+        val id=NativeBridge.nativeSceneAddObject(3)
+        if(id<=0)return
+        val index=items.size
+        val transform=floatArrayOf(0f,2.5f,6f,0f,0f,0f,1f,1f,1f)
+        NativeBridge.nativeSceneSetTransform(id,transform)
+        items.add(SceneItem(id,"Camera ${index+1}",2))
+        selectedActorId=id;selectedIndex=index;currentTransform=transform
+        renderer.setActorCount(items.size);renderer.setActorPrimitive(index,2);renderer.setActorTransform(index,transform)
+        cameraEnabled=true;updateSceneCamera();refreshObjectList();updateTimeline();viewport.requestRender()
+    }
+
+    private fun updateSceneCamera() {
+        val yaw=Math.toRadians(currentTransform[4].toDouble())
+        val pitch=Math.toRadians(currentTransform[3].toDouble())
+        val dx=(kotlin.math.sin(yaw)*kotlin.math.cos(pitch)).toFloat()
+        val dy=kotlin.math.sin(pitch).toFloat()
+        val dz=(-kotlin.math.cos(yaw)*kotlin.math.cos(pitch)).toFloat()
+        val camera=floatArrayOf(
+            currentTransform[0],currentTransform[1],currentTransform[2],
+            currentTransform[0]+dx,currentTransform[1]+dy,currentTransform[2]+dz,48f
+        )
+        NativeBridge.nativeViewportSetSceneCamera(camera,cameraEnabled)
+    }
+
     private fun transformSelected(kind:Int,a:Float,b:Float) {
         when(kind) {
             0->{currentTransform[0]+=a;currentTransform[1]+=b}
@@ -271,6 +299,7 @@ class MainActivity : Activity() {
     private fun updateTimeline() {
         if(selectedActorId>0)NativeBridge.nativeSceneGetTransform(selectedActorId,frame.toFloat())?.let{
             currentTransform=it;renderer.setActorTransform(selectedIndex,it)
+            if(items.getOrNull(selectedIndex)?.name?.startsWith("Camera")==true)updateSceneCamera()
         }
         updateTimelineLabel()
     }
