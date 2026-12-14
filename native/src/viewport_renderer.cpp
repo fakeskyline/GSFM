@@ -11,9 +11,9 @@ struct Transform { float p[3]{0,0,0}, r[3]{0,0,0}, s[3]{1,1,1}; };
 struct Vec3 { float x,y,z; };
 using Mat4=float[16];
 GLuint program=0, modelTexture=0;
-GLint aPos=-1,aNormal=-1,aUv=-1,uMvp=-1,uColor=-1,uSampler=-1,uTextured=-1;
+GLint aPos=-1,aNormal=-1,aUv=-1,uMvp=-1,uModel=-1,uColor=-1,uSampler=-1,uTextured=-1,uLightPos=-1,uLightColor=-1,uLightPower=-1,uEmissive=-1;
 int width=1,height=1,actorCount=1,quality=2;
-float yaw=25,pitch=18,panX=0,panY=0;
+float yaw=25,pitch=18,panX=0,panY=0;\nVec3 sceneLightPosition{2,4,2};\nfloat sceneLightColor[3]{1.f,.82f,.58f};\nfloat sceneLightPower=1.1f;
 std::mutex stateMutex;
 std::vector<Transform> transforms(1);
 std::vector<int> primitiveTypes(1,0);
@@ -45,12 +45,12 @@ void modelMatrix(const Transform&t,Mat4 o){
 GLuint shader(GLenum type,const char*src){GLuint s=glCreateShader(type);glShaderSource(s,1,&src,nullptr);glCompileShader(s);GLint ok=0;glGetShaderiv(s,GL_COMPILE_STATUS,&ok);if(!ok){glDeleteShader(s);return 0;}return s;}
 void ensureProgram(){
  if(program)return;
- const char*vs="attribute vec3 aPos;attribute vec3 aNormal;attribute vec2 aUv;uniform mat4 uMvp;varying vec3 vN;varying vec2 vUv;void main(){vN=aNormal;vUv=aUv;gl_Position=uMvp*vec4(aPos,1.0);}";
- const char*fs="precision mediump float;uniform vec4 uColor;uniform sampler2D uTex;uniform int uTextured;varying vec3 vN;varying vec2 vUv;void main(){float l=.35+.65*max(dot(normalize(vN),normalize(vec3(.35,.8,.45))),0.0);vec4 c=uColor;if(uTextured==1)c*=texture2D(uTex,vUv);gl_FragColor=vec4(c.rgb*l,c.a);}";
+ const char*vs="attribute vec3 aPos;attribute vec3 aNormal;attribute vec2 aUv;uniform mat4 uMvp;uniform mat4 uModel;varying vec3 vN;varying vec2 vUv;varying vec3 vWorld;void main(){vN=mat3(uModel)*aNormal;vUv=aUv;vWorld=(uModel*vec4(aPos,1.0)).xyz;gl_Position=uMvp*vec4(aPos,1.0);}";
+ const char*fs="precision mediump float;uniform vec4 uColor;uniform sampler2D uTex;uniform int uTextured;uniform int uEmissive;uniform vec3 uLightPos;uniform vec3 uLightColor;uniform float uLightPower;varying vec3 vN;varying vec2 vUv;varying vec3 vWorld;void main(){vec3 N=normalize(vN);vec3 L=normalize(uLightPos-vWorld);float diffuse=max(dot(N,L),0.0);float light=.22+diffuse*uLightPower;vec4 c=uColor;if(uTextured==1)c*=texture2D(uTex,vUv);vec3 result=uEmissive==1?c.rgb:c.rgb*(vec3(.28)+uLightColor*light);gl_FragColor=vec4(result,c.a);}";
  GLuint v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,fs);if(!v||!f)return;
  program=glCreateProgram();glAttachShader(program,v);glAttachShader(program,f);glBindAttribLocation(program,0,"aPos");glBindAttribLocation(program,1,"aNormal");glBindAttribLocation(program,2,"aUv");glLinkProgram(program);glDeleteShader(v);glDeleteShader(f);
  GLint ok=0;glGetProgramiv(program,GL_LINK_STATUS,&ok);if(!ok){glDeleteProgram(program);program=0;return;}
- aPos=0;aNormal=1;aUv=2;uMvp=glGetUniformLocation(program,"uMvp");uColor=glGetUniformLocation(program,"uColor");uSampler=glGetUniformLocation(program,"uTex");uTextured=glGetUniformLocation(program,"uTextured");
+ aPos=0;aNormal=1;aUv=2;uMvp=glGetUniformLocation(program,"uMvp");uModel=glGetUniformLocation(program,"uModel");uColor=glGetUniformLocation(program,"uColor");uSampler=glGetUniformLocation(program,"uTex");uTextured=glGetUniformLocation(program,"uTextured");uLightPos=glGetUniformLocation(program,"uLightPos");uLightColor=glGetUniformLocation(program,"uLightColor");uLightPower=glGetUniformLocation(program,"uLightPower");uEmissive=glGetUniformLocation(program,"uEmissive");
 }
 V vertex(float x,float y,float z,float nx,float ny,float nz,float u=0,float v=0){return {{x,y,z},{nx,ny,nz},{u,v}};}
 void tri(std::vector<V>&o,V a,V b,V c){o.push_back(a);o.push_back(b);o.push_back(c);}
@@ -68,8 +68,8 @@ std::vector<V> makePrimitive(int type){
  else if(type==3||type==4){int rings=12,segs=18;for(int y=0;y<rings;y++){float v0=(float)y/rings,v1=(float)(y+1)/rings,phi0=v0*3.14159265f,phi1=v1*3.14159265f;for(int x=0;x<segs;x++){float u0=(float)x/segs,u1=(float)(x+1)/segs,t0=u0*6.2831853f,t1=u1*6.2831853f;auto point=[](float p,float t){float q=std::sin(p);return vertex(q*std::cos(t),std::cos(p),q*std::sin(t),q*std::cos(t),std::cos(p),q*std::sin(t),t/6.2831853f,p/3.14159265f);};V a=point(phi0,t0),b=point(phi1,t0),c=point(phi1,t1),d=point(phi0,t1);tri(o,a,b,c);tri(o,a,c,d);}}}
  return o;
 }
-void draw(const std::vector<V>&v,const Mat4&vp,const Transform&t,float r,float g,float b,bool textured=false){
- if(v.empty())return;Mat4 m,mvp;modelMatrix(t,m);multiply(vp,m,mvp);glUniformMatrix4fv(uMvp,1,GL_FALSE,mvp);glUniform4f(uColor,r,g,b,1);glUniform1i(uTextured,textured?1:0);
+void draw(const std::vector<V>&v,const Mat4&vp,const Transform&t,float r,float g,float b,bool textured=false,bool emissive=false){
+ if(v.empty())return;Mat4 m,mvp;modelMatrix(t,m);multiply(vp,m,mvp);glUniformMatrix4fv(uMvp,1,GL_FALSE,mvp);glUniformMatrix4fv(uModel,1,GL_FALSE,m);glUniform4f(uColor,r,g,b,1);glUniform1i(uTextured,textured?1:0);glUniform1i(uEmissive,emissive?1:0);glUniform3f(uLightPos,sceneLightPosition.x,sceneLightPosition.y,sceneLightPosition.z);glUniform3f(uLightColor,sceneLightColor[0],sceneLightColor[1],sceneLightColor[2]);glUniform1f(uLightPower,sceneLightPower);
  glEnableVertexAttribArray(aPos);glEnableVertexAttribArray(aNormal);glEnableVertexAttribArray(aUv);
  glVertexAttribPointer(aPos,3,GL_FLOAT,GL_FALSE,sizeof(V),&v[0].p[0]);glVertexAttribPointer(aNormal,3,GL_FLOAT,GL_FALSE,sizeof(V),&v[0].n[0]);glVertexAttribPointer(aUv,2,GL_FLOAT,GL_FALSE,sizeof(V),&v[0].uv[0]);glDrawArrays(GL_TRIANGLES,0,(GLsizei)v.size());
  glDisableVertexAttribArray(aPos);glDisableVertexAttribArray(aNormal);glDisableVertexAttribArray(aUv);
@@ -84,7 +84,7 @@ extern "C" void GSFM_ViewportCreate(){ensureProgram();glEnable(GL_DEPTH_TEST);gl
 extern "C" void GSFM_ViewportResize(int w,int h){width=std::max(1,w);height=std::max(1,h);int divisor=quality==0?2:(quality==1?1:1);glViewport(0,0,std::max(1,width/divisor),std::max(1,height/divisor));}
 extern "C" void GSFM_ViewportOrbit(float dx,float dy){std::lock_guard<std::mutex>l(stateMutex);yaw+=dx*.45f;pitch=std::clamp(pitch+dy*.35f,-80.f,80.f);}
 extern "C" void GSFM_ViewportPanCamera(float dx,float dy){std::lock_guard<std::mutex>l(stateMutex);panX+=dx*.008f;panY-=dy*.008f;}
-extern "C" void GSFM_ViewportSetQuality(int q){std::lock_guard<std::mutex>l(stateMutex);quality=std::clamp(q,0,2);}
+extern "C" void GSFM_ViewportSetQuality(int q){std::lock_guard<std::mutex>l(stateMutex);quality=std::clamp(q,0,2);}\nextern "C" void GSFM_ViewportSetLight(float x,float y,float z,float r,float g,float b,float power){std::lock_guard<std::mutex>l(stateMutex);sceneLightPosition={x,y,z};sceneLightColor[0]=r;sceneLightColor[1]=g;sceneLightColor[2]=b;sceneLightPower=std::clamp(power,0.f,8.f);}
 extern "C" void GSFM_ViewportSetActors(int count){std::lock_guard<std::mutex>l(stateMutex);actorCount=std::clamp(count,1,128);transforms.resize((size_t)actorCount);primitiveTypes.resize((size_t)actorCount,0);for(int i=0;i<actorCount;i++)if(i>0&&transforms[(size_t)i].p[0]==0&&transforms[(size_t)i].p[2]==0){transforms[(size_t)i].p[0]=(i%4-1.5f)*1.35f;transforms[(size_t)i].p[1]=.55f;transforms[(size_t)i].p[2]=-(i/4)*1.45f;}}
 extern "C" void GSFM_ViewportSetActorPosition(int i,float x,float y,float z){std::lock_guard<std::mutex>l(stateMutex);if(i<0||i>=actorCount)return;transforms[(size_t)i].p[0]=x;transforms[(size_t)i].p[1]=y;transforms[(size_t)i].p[2]=z;}
 extern "C" void GSFM_ViewportSetActorTransform(int i,const float*t){if(!t)return;std::lock_guard<std::mutex>l(stateMutex);if(i<0||i>=actorCount)return;auto&v=transforms[(size_t)i];for(int k=0;k<3;k++){v.p[k]=t[k];v.r[k]=t[k+3];v.s[k]=std::clamp(t[k+6],.02f,100.f);}}
@@ -113,5 +113,5 @@ extern "C" void GSFM_ViewportDraw(){
  static const std::vector<V> unused;
  glDisable(GL_CULL_FACE);
  for(int i=-20;i<=20;i++){float p=i*.5f;Transform t;std::vector<V> line={vertex(p,0,-10,0,1,0),vertex(p,0,10,0,1,0),vertex(-10,0,p,0,1,0),vertex(10,0,p,0,1,0)};Mat4 m,mvp;identity(m);multiply(vp,m,mvp);glUniformMatrix4fv(uMvp,1,GL_FALSE,mvp);glUniform4f(uColor,.25f,.29f,.35f,1);glEnableVertexAttribArray(aPos);glVertexAttribPointer(aPos,3,GL_FLOAT,GL_FALSE,sizeof(V),&line[0].p[0]);glDisableVertexAttribArray(aNormal);glDisableVertexAttribArray(aUv);glDrawArrays(GL_LINES,0,4);glDisableVertexAttribArray(aPos);}
- for(int i=0;i<count&&i<(int)ts.size();i++){if(i==0&&!imported.empty()){if(modelTexture){glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,modelTexture);glUniform1i(uSampler,0);}draw(imported,vp,ts[(size_t)i],1,1,1,modelTexture!=0);}else{auto shape=makePrimitive(types[(size_t)i]);float r=i==0?.30f:.55f,g=i==0?.72f:.60f,b=i==0?1.f:.72f;if(types[(size_t)i]==4){r=1.f;g=.75f;b=.25f;}draw(shape,vp,ts[(size_t)i],r,g,b,false);}}
+ for(int i=0;i<count&&i<(int)ts.size();i++){if(i==0&&!imported.empty()){if(modelTexture){glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,modelTexture);glUniform1i(uSampler,0);}draw(imported,vp,ts[(size_t)i],1,1,1,modelTexture!=0);}else{auto shape=makePrimitive(types[(size_t)i]);float r=i==0?.30f:.55f,g=i==0?.72f:.60f,b=i==0?1.f:.72f;if(types[(size_t)i]==4){r=1.f;g=.72f;b=.20f;}draw(shape,vp,ts[(size_t)i],r,g,b,false,types[(size_t)i]==4);}}
 }
