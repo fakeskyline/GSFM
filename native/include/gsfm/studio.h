@@ -38,7 +38,9 @@ typedef struct GsfmStudioBone {
 } GsfmStudioBone;
 
 typedef struct GsfmStudioBoneController {
-    int32_t bone, type;\n    float start, end;\n    int32_t rest, index;
+    int32_t bone, type;
+    float start, end;
+    int32_t rest, index;
 } GsfmStudioBoneController;
 
 typedef struct GsfmStudioSequence {
@@ -106,7 +108,9 @@ int gsfm_studio_get_bone(const GsfmStudioView *view, int32_t index,
                          GsfmStudioBone *out);
 int gsfm_studio_get_controller(const GsfmStudioView *view, int32_t index,
                                GsfmStudioBoneController *out);
-int gsfm_studio_get_sequence(const GsfmStudioView *view, int32_t index,\n                             GsfmStudioSequence *out);\nint gsfm_studio_get_texture(const GsfmStudioView *view, int32_t index,
+int gsfm_studio_get_sequence(const GsfmStudioView *view, int32_t index,
+                             GsfmStudioSequence *out);
+int gsfm_studio_get_texture(const GsfmStudioView *view, int32_t index,
                             GsfmStudioTextureInfo *out);
 int32_t gsfm_studio_skin_texture(const GsfmStudioView *view,
                                  int32_t family, int32_t reference);
