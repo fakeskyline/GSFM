@@ -6,6 +6,7 @@
 #include "gsfm/skeleton.h"
 
 #include <jni.h>
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <string>
@@ -61,6 +62,7 @@ std::vector<uint8_t> gImportedModelBytes;
 std::vector<std::vector<uint8_t>> gSequenceGroupBytes(256);
 int32_t gActiveSequence = 0;
 int32_t gActiveSkinFamily = 0;
+bool gTextureReady = false;
 
 void MultiplyMatrix(const float a[16],const float b[16],float out[16]){
  float result[16]{};
@@ -161,7 +163,7 @@ bool RebuildImportedModel(int32_t frame){
  for(size_t i=0;i<vertices.size();i+=8u)for(int axis=0;axis<3;axis++)
   vertices[i+(size_t)axis]=(vertices[i+(size_t)axis]-(minimum[axis]+maximum[axis])*.5f)*scale;
  GSFM_ViewportSetGeometry(vertices.data(),static_cast<int>(vertices.size()/8u));
- if(!rgba.empty())GSFM_ViewportSetTexture(rgba.data(),textureWidth,textureHeight);
+ if(!rgba.empty()&&!gTextureReady){GSFM_ViewportSetTexture(rgba.data(),textureWidth,textureHeight);gTextureReady=true;}
  return true;
 }
 }
@@ -307,8 +309,11 @@ Java_com_fakeskyline_gsfm_NativeBridge_nativeImportMdl(JNIEnv* env, jclass, jbyt
         }
     }
     if(vertices.empty()) return env->NewStringUTF("MDL valid, but no drawable mesh data was found");
+    gImportedModelBytes=bytes;
+    gTextureReady=!rgba.empty();
     GSFM_ViewportSetModel(vertices.data(),static_cast<int>(vertices.size()/8u),
                           rgba.empty()?nullptr:rgba.data(),tw,th);
+    RebuildImportedModel(0);
     const std::string report="GoldSrc model imported\nMeshes: "+std::to_string(meshes)+
         "\nTriangles: "+std::to_string(triangles)+
         (rgba.empty()?"\nTexture: external or unavailable":"\nTexture: embedded palette converted to RGBA");
@@ -325,7 +330,7 @@ Java_com_fakeskyline_gsfm_NativeBridge_nativeGetSkinFamilyCount(JNIEnv*,jclass){
 }
 extern "C" JNIEXPORT void JNICALL
 Java_com_fakeskyline_gsfm_NativeBridge_nativeSetSkinFamily(JNIEnv*,jclass,jint family){
- gActiveSkinFamily=std::max(0,static_cast<int32_t>(family));RebuildImportedModel(0);
+ gActiveSkinFamily=std::max(0,static_cast<int32_t>(family));gTextureReady=false;RebuildImportedModel(0);
 }
 extern "C" JNIEXPORT jint JNICALL
 Java_com_fakeskyline_gsfm_NativeBridge_nativeGetSequenceCount(JNIEnv*,jclass){
@@ -372,7 +377,7 @@ Java_com_fakeskyline_gsfm_NativeBridge_nativeImportTextureMdl(JNIEnv* env,jclass
    }else rgba[p*4u]=rgba[p*4u+1u]=rgba[p*4u+2u]=255;
    rgba[p*4u+3u]=255;
   }
-  GSFM_ViewportSetTexture(rgba.data(),tex.width,tex.height);
+  GSFM_ViewportSetTexture(rgba.data(),tex.width,tex.height);gTextureReady=true;
   return env->NewStringUTF("Companion GoldSrc texture loaded and palette converted to RGBA");
  }
  return env->NewStringUTF("No embedded textures found in selected MDL");
