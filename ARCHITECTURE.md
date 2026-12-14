@@ -12,11 +12,11 @@ Xash3D FWGS is a cross-platform GoldSrc-compatible engine, not merely a model vi
 
 | Xash3D area | Responsibility | GSFM equivalent |
 |---|---|---|
-| engine/common/model.c | Model registry and shared loading lifecycle | native/src/assets/ |
-| engine/common/mod_studio.c | GoldSrc Studio model loading and data preparation | native/src/goldsrc/ |
-| engine/studio.h | Studio v10 data structures and limits | GSFM-owned format definitions |
-| ref/gl/gl_studio.c | Studio model rendering | native/src/render/ |
-| engine/ref_api.h | Renderer boundary/API | native/include/gsfm/render_api.h |
+| engine/common/model.c | Model registry and shared loading lifecycle | native/src/common/model.c |
+| engine/common/mod_studio.c | GoldSrc Studio model loading and data preparation | native/src/common/mod_studio.c |
+| engine/studio.h | Studio v10 data structures and limits | native/include/gsfm/studio.h |
+| ref/gl/gl_studio.c | Studio model rendering | native/src/ref/gl/gl_studio.c |
+| engine/ref_api.h | Renderer boundary/API | native/include/gsfm/ref_api.h |
 | Xash virtual filesystem | Game/mod asset lookup and package handling | native/src/vfs/ |
 | Android platform layer | Android integration and input | Kotlin/Java app shell + JNI |
 
@@ -64,3 +64,14 @@ External texture files (commonly _T.mdl) and sequence-group files must be resolv
 Xash3D FWGS is GPL-3.0-or-later; its repository also contains headers and materials with separate upstream notices. The Studio header in particular carries Valve/Id Software restrictions. Therefore GSFM currently uses Xash3D as an architectural and compatibility reference and uses independently written format-validation code. Do not copy Xash implementation files or vendor the engine without a deliberate license and dependency review.
 
 GoldSrc format compatibility does not require embedding the Xash3D game engine. GSFM is an editor/runtime of its own, and should implement only the asset and scene functionality it needs.
+
+## Current implementation status
+
+The repository now contains the initial native equivalents of the requested Xash3D subsystem boundaries:
+
+- `common/model.c`: model-handle registry.
+- `common/mod_studio.c` and `studio.h`: bounds-checked Studio v10 tables, skeleton metadata, texture palettes and skin-family lookup.
+- `ref/gl/gl_studio.c` and `ref_api.h`: GLES2 studio-mesh drawing interface.
+- `scene/scene.c`: scene objects, camera/light data and real frame-indexed transform keyframes with interpolation.
+
+This is a working foundation, not yet a complete SFM replacement. Full triangle-command decoding, animation RLE sampling, bone-matrix evaluation, Android editor wiring and encoded movie export remain unimplemented until they are connected and tested end-to-end.
