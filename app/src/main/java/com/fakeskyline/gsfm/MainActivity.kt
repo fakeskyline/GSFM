@@ -2,6 +2,8 @@ package com.fakeskyline.gsfm
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.graphics.Color
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
@@ -28,6 +30,20 @@ class MainActivity : Activity() {
     companion object { private const val PICK_MODEL = 4102 }
     private lateinit var renderer: SceneRenderer
     private lateinit var timelineLabel: TextView
+    private lateinit var timelineSeekBar: SeekBar
+    private var selectedActorId = 0
+    private var currentTransform = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 1f, 1f, 1f)
+    private var isPlaying = false
+    private val playbackHandler = Handler(Looper.getMainLooper())
+    private val playbackTask = object : Runnable {
+        override fun run() {
+            if (!isPlaying) return
+            frame = if (frame >= 240) 0 else frame + 1
+            timelineSeekBar.progress = frame
+            updateTimeline()
+            playbackHandler.postDelayed(this, 42L)
+        }
+    }
     private var actorCount = 1
     private var keyCount = 0
     private var frame = 0
@@ -37,6 +53,11 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("gsfm_scene", MODE_PRIVATE)
         actorCount = max(1, prefs.getInt("actors", 1))
         keyCount = prefs.getInt("keys", 0)
+        NativeBridge.nativeSceneReset(24, 240)
+        selectedActorId = NativeBridge.nativeSceneAddObject(1)
+        repeat((actorCount - 1).coerceIn(0, 11)) {
+            selectedActorId = NativeBridge.nativeSceneAddObject(1)
+        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -120,17 +141,33 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         controls.addView(button("+ Actor") {
-            actorCount = min(12, actorCount + 1)
-            renderer.setActorCount(actorCount)
-            Toast.makeText(this, "$actorCount scene actors", Toast.LENGTH_SHORT).show()
+            if (actorCount < 12) {
+                selectedActorId = NativeBridge.nativeSceneAddObject(1)
+                if (selectedActorId > 0) {
+                    actorCount++
+                    renderer.setActorCount(actorCount)
+                    updateTimeline()
+                }
+            }
         }, LinearLayout.LayoutParams(0, 46, 1f))
+        controls.addView(button("X−") { adjustSelectedActor(-0.25f) },
+            LinearLayout.LayoutParams(0, 46, .65f))
+        controls.addView(button("X+") { adjustSelectedActor(0.25f) },
+            LinearLayout.LayoutParams(0, 46, .65f))
         controls.addView(button("◆ Keyframe") {
-            keyCount++
-            updateTimeline()
-            Toast.makeText(this, "Keyframe marker added", Toast.LENGTH_SHORT).show()
+            if (selectedActorId > 0 &&
+                NativeBridge.nativeSceneAddKeyframe(selectedActorId, frame, currentTransform)) {
+                keyCount++
+                updateTimeline()
+                Toast.makeText(this, "Keyframe stored at frame $frame", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Could not add keyframe", Toast.LENGTH_SHORT).show()
+            }
         }, LinearLayout.LayoutParams(0, 46, 1.2f))
         controls.addView(button("▶ Preview") {
-            Toast.makeText(this, "Playback engine is part of the next milestone", Toast.LENGTH_SHORT).show()
+            isPlaying = !isPlaying
+            if (isPlaying) playbackHandler.post(playbackTask)
+            else playbackHandler.removeCallbacks(playbackTask)
         }, LinearLayout.LayoutParams(0, 46, 1f))
         panel.addView(controls)
         root.addView(panel)
