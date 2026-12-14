@@ -1,6 +1,7 @@
 #include "gsfm/goldsrc_mdl.h"
 #include "gsfm/studio.h"
 #include "gsfm/scene.h"
+#include "gsfm/geometry.h"
 
 #include <jni.h>
 #include <cstdint>
@@ -123,6 +124,88 @@ Java_com_fakeskyline_gsfm_NativeBridge_nativeSceneGetTransform(
     if (result != nullptr) env->SetFloatArrayRegion(result, 0, 9, raw);
     return result;
 }
+
+extern "C" void GSFM_ViewportSetActors(int count);
+extern "C" void GSFM_ViewportSetActorPosition(int index, float x, float y, float z);
+extern "C" void GSFM_ViewportSetActorTransform(int index, const float* transform);
+extern "C" void GSFM_ViewportSetActorPrimitive(int index, int type);
+extern "C" void GSFM_ViewportPanCamera(float dx, float dy);
+extern "C" void GSFM_ViewportSetQuality(int quality);
+extern "C" void GSFM_ViewportSetModel(const float* vertices, int vertexCount,
+                                       const uint8_t* rgba, int width, int height);
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeImportMdl(JNIEnv* env, jclass, jbyteArray fileBytes) {
+    if (fileBytes == nullptr) return env->NewStringUTF("No MDL selected");
+    const jsize length = env->GetArrayLength(fileBytes);
+    if (length <= 0 || length > 64 * 1024 * 1024) return env->NewStringUTF("MDL exceeds 64 MiB");
+    std::vector<uint8_t> bytes(static_cast<size_t>(length));
+    env->GetByteArrayRegion(fileBytes, 0, length, reinterpret_cast<jbyte*>(bytes.data()));
+    if (env->ExceptionCheck()) return nullptr;
+    GsfmStudioView view{};
+    char error[192]{};
+    if (!gsfm_studio_open(bytes.data(), bytes.size(), &view, error, sizeof(error)))
+        return env->NewStringUTF(error);
+    std::vector<float> vertices;
+    int meshes = 0, triangles = 0, tw = 0, th = 0;
+    std::vector<uint8_t> rgba;
+    for (int32_t p=0; p<view.header->num_body_parts; ++p) {
+        GsfmStudioBodyPart part{};
+        if (!gsfm_studio_get_body_part(&view,p,&part)) continue;
+        for (int32_t m=0; m<part.num_models; ++m) {
+            GsfmStudioModel model{};
+            if (!gsfm_studio_get_model(&view,&part,m,&model)) continue;
+            for (int32_t k=0; k<model.num_meshes; ++k) {
+                GsfmStudioMesh mesh{}; GsfmStudioMeshData decoded{};
+                if (!gsfm_studio_get_mesh(&view,&model,k,&mesh) ||
+                    !gsfm_studio_decode_mesh(&view,&model,&mesh,0,&decoded,error,sizeof(error))) continue;
+                for (int32_t v=0; v<decoded.vertex_count; ++v) {
+                    const auto& q=decoded.vertices[v];
+                    vertices.insert(vertices.end(),{q.position[0],q.position[1],q.position[2],
+                        q.normal[0],q.normal[1],q.normal[2],q.uv[0],q.uv[1]});
+                }
+                triangles+=decoded.triangle_count; ++meshes;
+                if (rgba.empty()) {
+                    GsfmStudioTextureInfo tex{};
+                    if (gsfm_studio_get_texture(&view,decoded.texture_index,&tex) &&
+                        tex.width<=2048 && tex.height<=2048) {
+                        tw=tex.width; th=tex.height;
+                        const size_t count=static_cast<size_t>(tw)*static_cast<size_t>(th);
+                        rgba.resize(count*4u);
+                        for(size_t i=0;i<count;i++){
+                            const uint8_t ix=tex.indexed_pixels[i];
+                            if(ix<tex.palette_entries){
+                                rgba[i*4u]=tex.palette_rgb[static_cast<size_t>(ix)*3u];
+                                rgba[i*4u+1u]=tex.palette_rgb[static_cast<size_t>(ix)*3u+1u];
+                                rgba[i*4u+2u]=tex.palette_rgb[static_cast<size_t>(ix)*3u+2u];
+                            }else rgba[i*4u]=rgba[i*4u+1u]=rgba[i*4u+2u]=255;
+                            rgba[i*4u+3u]=255;
+                        }
+                    }
+                }
+                gsfm_studio_free_mesh(&decoded);
+            }
+        }
+    }
+    if(vertices.empty()) return env->NewStringUTF("MDL valid, but no drawable mesh data was found");
+    GSFM_ViewportSetModel(vertices.data(),static_cast<int>(vertices.size()/8u),
+                          rgba.empty()?nullptr:rgba.data(),tw,th);
+    const std::string report="GoldSrc model imported\nMeshes: "+std::to_string(meshes)+
+        "\nTriangles: "+std::to_string(triangles)+
+        (rgba.empty()?"\nTexture: external or unavailable":"\nTexture: embedded palette converted to RGBA");
+    return env->NewStringUTF(report.c_str());
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportSetActorTransform(JNIEnv* env,jclass,jint index,jfloatArray values){
+    if(!values||env->GetArrayLength(values)<9)return;jfloat raw[9]{};env->GetFloatArrayRegion(values,0,9,raw);
+    if(!env->ExceptionCheck())GSFM_ViewportSetActorTransform(static_cast<int>(index),raw);
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportSetActorPrimitive(JNIEnv*,jclass,jint index,jint type){GSFM_ViewportSetActorPrimitive((int)index,(int)type);}
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportPanCamera(JNIEnv*,jclass,jfloat dx,jfloat dy){GSFM_ViewportPanCamera((float)dx,(float)dy);}
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportSetQuality(JNIEnv*,jclass,jint q){GSFM_ViewportSetQuality((int)q);}
 
 extern "C" void GSFM_ViewportCreate();
 extern "C" void GSFM_ViewportResize(int width, int height);
