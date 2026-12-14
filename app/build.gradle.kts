@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "com.fakeskyline.gsfm"
     compileSdk = 35
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "com.fakeskyline.gsfm"
@@ -13,7 +14,6 @@ android {
         targetSdk = 35
         versionCode = 3
         versionName = "0.3.0"
-        ndkVersion = "27.0.12077973"
 
         externalNativeBuild {
             cmake {
