@@ -98,6 +98,10 @@ extern "C" void GSFM_ViewportSetTexture(const uint8_t*rgba,int w,int h){
  if(rgba&&w>0&&h>0&&(size_t)w*(size_t)h<=16777216u)modelRgba.assign(rgba,rgba+(size_t)w*(size_t)h*4u);
  textureDirty=true;
 }
+extern "C" void GSFM_ViewportSetGeometry(const float*data,int count){
+ std::lock_guard<std::mutex>l(stateMutex);modelVertices.clear();
+ if(data&&count>0){modelVertices.resize((size_t)count);for(int i=0;i<count;i++){const float*p=data+(size_t)i*8;modelVertices[(size_t)i]=vertex(p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7]);}}
+}
 extern "C" void GSFM_ViewportSetModel(const float*data,int count,const uint8_t*rgba,int w,int h){
  std::lock_guard<std::mutex>l(stateMutex);modelVertices.clear();
  if(data&&count>0){modelVertices.resize((size_t)count);for(int i=0;i<count;i++){const float*p=data+(size_t)i*8;modelVertices[(size_t)i]=vertex(p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7]);}}
