@@ -638,7 +638,7 @@ private class TransformGizmoView(
         }
         var dx=(p?.get(0)?:cx+1f)-cx
         var dy=(p?.get(1)?:cy)-cy
-        val magnitude=kotlin.math.hypot(dx,dy)
+        val magnitude=kotlin.math.sqrt(dx*dx+dy*dy)
         if(magnitude<.01f){dx=if(axis==1)0f else 1f;dy=if(axis==1)-1f else 0f}
         else {dx/=magnitude;dy/=magnitude}
         val l=length
@@ -667,8 +667,8 @@ private class TransformGizmoView(
         val size=13f*resources.displayMetrics.density
         val path=Path().apply {
             moveTo(x,y)
-            lineTo((x-size*kotlin.math.cos(angle-.48)).toFloat(),(y-size*kotlin.math.sin(angle-.48)).toFloat())
-            lineTo((x-size*kotlin.math.cos(angle+.48)).toFloat(),(y-size*kotlin.math.sin(angle+.48)).toFloat())
+            lineTo((x-size.toDouble()*kotlin.math.cos(angle-.48)).toFloat(),(y-size.toDouble()*kotlin.math.sin(angle-.48)).toFloat())
+            lineTo((x-size.toDouble()*kotlin.math.cos(angle+.48)).toFloat(),(y-size.toDouble()*kotlin.math.sin(angle+.48)).toFloat())
             close()
         }
         canvas.drawPath(path,fillPaint)
@@ -692,7 +692,7 @@ private class TransformGizmoView(
                     val t=(((event.x-cx)*vx+(event.y-cy)*vy)/(vx*vx+vy*vy)).coerceIn(0f,1f)
                     val px=cx+t*vx
                     val py=cy+t*vy
-                    if(kotlin.math.hypot(event.x-px,event.y-py)<28f*resources.displayMetrics.density){
+                    if(kotlin.math.sqrt((event.x-px)*(event.x-px)+(event.y-py)*(event.y-py))<28f*resources.displayMetrics.density){
                         activeAxis=axis
                         activeUnitX=e[2]
                         activeUnitY=e[3]
