@@ -15,6 +15,12 @@ public final class NativeBridge {
     public static native String inspectMdl(byte[] fileBytes);
     public static native String nativeImportMdl(byte[] fileBytes);
     public static native String nativeImportTextureMdl(byte[] fileBytes);
+    public static native String nativeLoadSequenceGroup(int groupIndex, byte[] bytes);
+    public static native void nativeSetModelFrame(int frame);
+    public static native int nativeGetSkinFamilyCount();
+    public static native void nativeSetSkinFamily(int family);
+    public static native int nativeGetSequenceCount();
+    public static native void nativeSetSequence(int sequence);
     public static native void nativeSceneReset(int fps, int durationFrames);
     public static native int nativeSceneAddObject(int type);
     public static native boolean nativeSceneSetTransform(int objectId, float[] transform);
