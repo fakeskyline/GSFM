@@ -42,19 +42,31 @@ int gsfm_studio_open(const void *source, size_t size, GsfmStudioView *out,
         return 0;
     }
     size = (size_t)header->length;
+    if (header->num_bones < 0 || header->num_bones > 128 ||
+        header->num_bone_controllers < 0 || header->num_bone_controllers > 32 ||
+        header->num_hitboxes < 0 || header->num_hitboxes > 256 ||
+        header->num_sequences < 0 || header->num_sequences > 256 ||
+        header->num_sequence_groups < 0 || header->num_sequence_groups > 256 ||
+        header->num_textures < 0 || header->num_textures > 256 ||
+        header->num_body_parts < 0 || header->num_body_parts > 32 ||
+        header->num_attachments < 0 || header->num_attachments > 64 ||
+        header->num_skin_refs < 0 || header->num_skin_families < 0 ||
+        header->num_skin_refs > 256 || header->num_skin_families > 256 ||
+        (header->num_skin_refs != 0 &&
+         header->num_skin_families > INT_MAX / header->num_skin_refs)) {
+        set_error(error, error_capacity, "MDL table count exceeds supported limits");
+        return 0;
+    }
     if (!range_ok(size, header->bone_index, header->num_bones, sizeof(GsfmStudioBone)) ||
         !range_ok(size, header->bone_controller_index, header->num_bone_controllers, sizeof(GsfmStudioBoneController)) ||
         !range_ok(size, header->texture_index, header->num_textures, sizeof(GsfmStudioTexture)) ||
         !range_ok(size, header->body_part_index, header->num_body_parts, sizeof(GsfmStudioBodyPart)) ||
+        !range_ok(size, header->sequence_index, header->num_sequences, 176u) ||
+        !range_ok(size, header->sequence_group_index, header->num_sequence_groups, 104u) ||
+        !range_ok(size, header->hitbox_index, header->num_hitboxes, 32u) ||
+        !range_ok(size, header->attachment_index, header->num_attachments, 88u) ||
         !range_ok(size, header->skin_index, header->num_skin_refs * header->num_skin_families, sizeof(int16_t))) {
         set_error(error, error_capacity, "A top-level MDL table exceeds file bounds");
-        return 0;
-    }
-    if (header->num_bones > 128 || header->num_bone_controllers > 32 ||
-        header->num_textures > 256 || header->num_body_parts > 32 ||
-        header->num_skin_refs < 0 || header->num_skin_families < 0 ||
-        header->num_skin_refs > 256 || header->num_skin_families > 256) {
-        set_error(error, error_capacity, "MDL table count exceeds supported limits");
         return 0;
     }
     out->bytes = (const uint8_t *)source;
@@ -91,7 +103,7 @@ int gsfm_studio_get_texture(const GsfmStudioView *view, int32_t index, GsfmStudi
     memcpy(&palette_count, view->bytes + palette_offset, sizeof(palette_count));
     if (palette_count == 0 || palette_count > 256 ||
         (size_t)palette_count * 3 > view->size - palette_offset - 2) return 0;
-    out->name = texture.name;
+    out->name = (const char *)(view->bytes + view->header->texture_index + (size_t)index * sizeof(texture));
     out->width = texture.width;
     out->height = texture.height;
     out->flags = texture.flags;
