@@ -3,6 +3,9 @@ package com.fakeskyline.gsfm
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
@@ -20,6 +23,8 @@ import android.os.Looper
 import android.graphics.Color
 import android.opengl.GLSurfaceView
 import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
 import android.view.MotionEvent
 import android.content.Intent
 import android.net.Uri
@@ -40,6 +45,7 @@ class MainActivity : Activity() {
     private val items = mutableListOf<SceneItem>()
     private lateinit var renderer: SceneRenderer
     private lateinit var viewport: OrbitSurface
+    private lateinit var gizmoOverlay: TransformGizmoView
     private lateinit var timelineLabel: TextView
     private lateinit var timelineSeekBar: SeekBar
     private lateinit var objectList: LinearLayout
@@ -71,6 +77,7 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.rgb(18,20,24)
         NativeBridge.nativeSceneReset(fps, 240)
         selectedActorId = NativeBridge.nativeSceneAddObject(1)
+        NativeBridge.nativeSceneSetTransform(selectedActorId, currentTransform)
         items.add(SceneItem(selectedActorId, "Actor 01", 0))
         renderer = SceneRenderer(1)
         val root = LinearLayout(this).apply {
@@ -80,13 +87,13 @@ class MainActivity : Activity() {
         root.addView(buildHeader())
         val workspace = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         objectPanel = buildObjectPanel()
-        workspace.addView(objectPanel, LinearLayout.LayoutParams(dp(166), -1))
+        workspace.addView(objectPanel, LinearLayout.LayoutParams(dp(138), -1))
         val center = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(14,16,20))
         }
         center.addView(TextView(this).apply {
-            text = "3D VIEWPORT   /   ${tool} TOOL"
+            text = "SCENE VIEW   ·   ${tool}"
             textSize = 10f
             letterSpacing = .08f
             setTextColor(Color.rgb(158,174,193))
@@ -101,17 +108,24 @@ class MainActivity : Activity() {
                 when(tool) {
                     "ORBIT" -> renderer.orbit(dx,dy)
                     "PAN" -> renderer.pan(dx,dy)
-                    "MOVE" -> transformSelected(0,dx*.012f,-dy*.012f)
-                    "ROTATE" -> transformSelected(1,dy*.55f,dx*.55f)
-                    "SCALE" -> transformSelected(2,dx*.012f,0f)
                 }
                 requestRender()
             }
         }
-        center.addView(viewport, LinearLayout.LayoutParams(-1,0,1f))
+        val viewportLayer = FrameLayout(this)
+        viewportLayer.addView(viewport, FrameLayout.LayoutParams(-1,-1))
+        gizmoOverlay = TransformGizmoView(this) { axis, delta ->
+            when(axis) {
+                0 -> nudge(0, delta * .012f)
+                1 -> nudge(1, -delta * .012f)
+                2 -> nudge(2, delta * .012f)
+            }
+        }
+        viewportLayer.addView(gizmoOverlay, FrameLayout.LayoutParams(-1,-1))
+        center.addView(viewportLayer, LinearLayout.LayoutParams(-1,0,1f))
         center.addView(buildTimeline())
         workspace.addView(center, LinearLayout.LayoutParams(0,-1,1f))
-        workspace.addView(buildToolPanel(), LinearLayout.LayoutParams(dp(178),-1))
+        workspace.addView(buildToolPanel(), LinearLayout.LayoutParams(dp(146),-1))
         root.addView(workspace, LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
         refreshObjectList()
@@ -175,6 +189,8 @@ class MainActivity : Activity() {
         listOf("MOVE","ROTATE","SCALE","ORBIT","PAN").forEach { mode ->
             addView(assetButton(if(mode==tool) "● $mode" else mode) {
                 tool=mode
+                gizmoOverlay.mode=mode
+                gizmoOverlay.invalidate()
                 viewport.invalidate()
                 Toast.makeText(this@MainActivity,"$mode tool",Toast.LENGTH_SHORT).show()
             })
@@ -185,7 +201,6 @@ class MainActivity : Activity() {
             viewport.requestRender()
         })
         addView(TextView(this@MainActivity).apply{text="TRANSFORM";textSize=10f;setTextColor(Color.rgb(164,180,199));setPadding(0,dp(10),0,dp(4))})
-        addView(assetButton("X  −   /   +"){adjustAxis(0)})
         addView(LinearLayout(this@MainActivity).apply {
             addView(assetButton("X−"){nudge(0,-.25f)},LinearLayout.LayoutParams(0,dp(38),1f))
             addView(assetButton("X+"){nudge(0,.25f)},LinearLayout.LayoutParams(0,dp(38),1f))
@@ -294,7 +309,7 @@ class MainActivity : Activity() {
         if(selectedActorId<=0)return
         NativeBridge.nativeSceneSetTransform(selectedActorId,currentTransform)
         renderer.setActorTransform(selectedIndex,currentTransform)
-        updateTimelineLabel();viewport.requestRender()
+        updateTimelineLabel();gizmoOverlay.invalidate();viewport.requestRender()
     }
     private fun addKeyframe() {
         if(NativeBridge.nativeSceneAddKeyframe(selectedActorId,frame,currentTransform)){
@@ -302,10 +317,12 @@ class MainActivity : Activity() {
         }
     }
     private fun updateTimeline() {
+        NativeBridge.nativeSetModelFrame(frame)
         if(selectedActorId>0)NativeBridge.nativeSceneGetTransform(selectedActorId,frame.toFloat())?.let{
             currentTransform=it;renderer.setActorTransform(selectedIndex,it)
             if(items.getOrNull(selectedIndex)?.name?.startsWith("Camera")==true)updateSceneCamera()
         }
+        gizmoOverlay.invalidate()
         updateTimelineLabel()
     }
     private fun updateTimelineLabel() {
@@ -397,6 +414,7 @@ class MainActivity : Activity() {
             val report=NativeBridge.nativeImportMdl(bytes)
             if(report.startsWith("GoldSrc model imported")){
                 renderer.setActorPrimitive(0,0)
+                NativeBridge.nativeSetModelFrame(frame)
                 if(items.isNotEmpty())items[0]=items[0].copy(name=uri.lastPathSegment?.substringAfterLast('/')?:"GoldSrc Model")
                 refreshObjectList();viewport.requestRender()
             }
@@ -537,6 +555,101 @@ class MainActivity : Activity() {
     override fun onDestroy(){isPlaying=false;handler.removeCallbacks(playback);super.onDestroy()}
     override fun onPause(){viewport.onPause();super.onPause()}
     override fun onResume(){super.onResume();if(::viewport.isInitialized)viewport.onResume()}
+}
+
+
+private class TransformGizmoView(
+    context: android.content.Context,
+    private val onAxisDrag: (Int, Float) -> Unit
+) : View(context) {
+    var mode: String = "MOVE"
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 5f * resources.displayMetrics.density
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private var activeAxis = -1
+    private var lastX = 0f
+    private var lastY = 0f
+    private var cx = 0f
+    private var cy = 0f
+    private val length get() = 70f * resources.displayMetrics.density
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (mode != "MOVE") return
+        cx = width * .5f
+        cy = height * .5f
+        drawAxis(canvas, cx + length, cy, android.graphics.Color.rgb(239, 83, 80), "X")
+        drawAxis(canvas, cx, cy - length, android.graphics.Color.rgb(102, 214, 132), "Y")
+        drawAxis(canvas, cx + length * .68f, cy + length * .68f, android.graphics.Color.rgb(86, 156, 255), "Z")
+        fillPaint.color = android.graphics.Color.WHITE
+        canvas.drawCircle(cx, cy, 5f * resources.displayMetrics.density, fillPaint)
+    }
+
+    private fun drawAxis(canvas: Canvas, x: Float, y: Float, color: Int, label: String) {
+        linePaint.color = color
+        fillPaint.color = color
+        canvas.drawLine(cx, cy, x, y, linePaint)
+        val angle = kotlin.math.atan2((y-cy).toDouble(), (x-cx).toDouble())
+        val size = 13f * resources.displayMetrics.density
+        val path = Path().apply {
+            moveTo(x,y)
+            lineTo((x-size*kotlin.math.cos(angle-.48)).toFloat(),(y-size*kotlin.math.sin(angle-.48)).toFloat())
+            lineTo((x-size*kotlin.math.cos(angle+.48)).toFloat(),(y-size*kotlin.math.sin(angle+.48)).toFloat())
+            close()
+        }
+        canvas.drawPath(path, fillPaint)
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = android.graphics.Color.WHITE
+            textSize = 12f * resources.displayMetrics.density
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        canvas.drawText(label, x + 5f, y - 5f, text)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.action) {
+            MotionEvent.ACTION_DOWN -> {
+                cx = width * .5f
+                cy = height * .5f
+                val l = length
+                val ends = arrayOf(floatArrayOf(cx+l,cy),floatArrayOf(cx,cy-l),floatArrayOf(cx+l*.68f,cy+l*.68f))
+                activeAxis = -1
+                ends.forEachIndexed { index, p ->
+                    val vx=p[0]-cx
+                    val vy=p[1]-cy
+                    val t=(((event.x-cx)*vx+(event.y-cy)*vy)/(vx*vx+vy*vy)).coerceIn(0f,1f)
+                    val px=cx+t*vx
+                    val py=cy+t*vy
+                    if(kotlin.math.hypot(event.x-px,event.y-py)<28f*resources.displayMetrics.density) activeAxis=index
+                }
+                if(activeAxis<0) return false
+                lastX=event.x
+                lastY=event.y
+                parent?.requestDisallowInterceptTouchEvent(true)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if(activeAxis<0) return false
+                val dx=event.x-lastX
+                val dy=event.y-lastY
+                lastX=event.x
+                lastY=event.y
+                val delta=when(activeAxis){0->dx;1->dy;else->(dx+dy)*.7071f}
+                onAxisDrag(activeAxis,delta)
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val handled=activeAxis>=0
+                activeAxis=-1
+                parent?.requestDisallowInterceptTouchEvent(false)
+                return handled
+            }
+        }
+        return activeAxis>=0
+    }
 }
 
 private class OrbitSurface(context: android.content.Context? = null) : GLSurfaceView(context ?: throw IllegalArgumentException("Context required")) {
