@@ -11,6 +11,8 @@ add_library(gsfm_native SHARED
     ../../../../native/src/common/model.c
     ../../../../native/src/scene/scene.c
     ../../../../native/src/common/mod_studio.c
+    ../../../../native/src/animation/animation.c
+    ../../../../native/src/animation/skeleton.c
     ../../../../native/src/ref/gl/gl_studio.c
     ../../../../native/src/viewport_renderer.cpp
     ../../../../native/src/jni_bridge.cpp
