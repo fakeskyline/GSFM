@@ -444,13 +444,18 @@ class MainActivity : Activity() {
                 val w=(viewport.width/2)*2;val h=(viewport.height/2)*2
                 require(w>=2&&h>=2){"Viewport is too small"}
                 val mime=MediaFormat.MIMETYPE_VIDEO_AVC
-                val encoder=MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
-                    info.isEncoder&&info.supportedTypes.any{it.equals(mime,true)}&&
-                        info.getCapabilitiesForType(mime).colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)
-                }?:error("No compatible H.264 encoder found")
+                val encoders=MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
+                    info.isEncoder&&info.supportedTypes.any{it.equals(mime,true)}
+                }
+                val semi=MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar
+                val planar=MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
+                val encoder=encoders.firstOrNull { it.getCapabilitiesForType(mime).colorFormats.contains(semi) }
+                    ?:encoders.firstOrNull { it.getCapabilitiesForType(mime).colorFormats.contains(planar) }
+                    ?:error("No H.264 encoder with supported YUV420 input")
+                val colorFormat=if(encoder.getCapabilitiesForType(mime).colorFormats.contains(semi))semi else planar
                 codec=MediaCodec.createByCodecName(encoder.name)
                 val format=MediaFormat.createVideoFormat(mime,w,h).apply{
-                    setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)
+                    setInteger(MediaFormat.KEY_COLOR_FORMAT,colorFormat)
                     setInteger(MediaFormat.KEY_BIT_RATE,(w*h*fps*.12f).toInt().coerceAtLeast(800_000))
                     setInteger(MediaFormat.KEY_FRAME_RATE,fps)
                     setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,2)
@@ -494,7 +499,7 @@ class MainActivity : Activity() {
                     }
                     check(latch.await(5,TimeUnit.SECONDS)){"Frame capture timed out at $f"}
                     check(copyResult.get()==PixelCopy.SUCCESS){"Frame capture failed at $f"}
-                    val yuv=bitmapToNv12(bitmap,w,h)
+                    val yuv=if(colorFormat==planar)bitmapToI420(bitmap,w,h) else bitmapToNv12(bitmap,w,h)
                     val inputIndex=codec.dequeueInputBuffer(10_000)
                     check(inputIndex>=0){"Encoder input buffer timed out"}
                     val input=codec.getInputBuffer(inputIndex)?:error("Encoder input buffer missing")
@@ -522,6 +527,38 @@ class MainActivity : Activity() {
                 temp.delete()
             }
         }.start()
+    }
+
+    private fun bitmapToI420(bitmap:Bitmap,w:Int,h:Int):ByteArray {
+        val pixels=IntArray(w*h)
+        bitmap.getPixels(pixels,0,w,0,0,w,h)
+        val size=w*h
+        val out=ByteArray(size*3/2)
+        var yi=0
+        for(y in 0 until h)for(x in 0 until w){
+            val c=pixels[y*w+x]
+            val r=(c shr 16)and 255
+            val g=(c shr 8)and 255
+            val b=c and 255
+            out[yi++]=(((66*r+129*g+25*b+128) shr 8)+16).coerceIn(0,255).toByte()
+        }
+        var ui=size
+        var vi=size+size/4
+        for(y in 0 until h step 2)for(x in 0 until w step 2){
+            var u=0
+            var v=0
+            for(dy in 0..1)for(dx in 0..1){
+                val c=pixels[(y+dy)*w+x+dx]
+                val r=(c shr 16)and 255
+                val g=(c shr 8)and 255
+                val b=c and 255
+                u+=((-38*r-74*g+112*b+128) shr 8)+128
+                v+=((112*r-94*g-18*b+128) shr 8)+128
+            }
+            out[ui++]=(u/4).coerceIn(0,255).toByte()
+            out[vi++]=(v/4).coerceIn(0,255).toByte()
+        }
+        return out
     }
 
     private fun bitmapToNv12(bitmap:Bitmap,w:Int,h:Int):ByteArray {
