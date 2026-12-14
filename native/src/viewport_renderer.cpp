@@ -15,11 +15,11 @@ int gActors = 1;
 float gYaw = 25.0f;
 float gPitch = 18.0f;
 std::mutex gStateMutex;
-std::vector<float> gGrid;
-std::vector<float> gCube;
-
 struct Vec3 { float x, y, z; };
 using Mat4 = float[16];
+std::vector<float> gGrid;
+std::vector<float> gCube;
+std::vector<Vec3> gActorPositions;
 
 Vec3 Sub(Vec3 a, Vec3 b) { return {a.x-b.x, a.y-b.y, a.z-b.z}; }
 Vec3 Cross(Vec3 a, Vec3 b) { return {a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x}; }
@@ -148,8 +148,8 @@ extern "C" void GSFM_ViewportSetActorPosition(int index, float x, float y, float
 extern "C" void GSFM_ViewportDraw() {
     if(!gProgram) return;
     glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-    float yaw,pitch; int actors;
-    { std::lock_guard<std::mutex> lock(gStateMutex); yaw=gYaw; pitch=gPitch; actors=gActors; }
+    float yaw,pitch; int actors; std::vector<Vec3> actorPositions;
+    { std::lock_guard<std::mutex> lock(gStateMutex); yaw=gYaw; pitch=gPitch; actors=gActors; actorPositions=gActorPositions; }
     constexpr float pi=3.14159265358979323846f;
     const float yr=yaw*pi/180.0f, pr=pitch*pi/180.0f, radius=8.5f;
     const Vec3 eye={radius*std::cos(pr)*std::sin(yr),radius*std::sin(pr)+1.0f,radius*std::cos(pr)*std::cos(yr)};
