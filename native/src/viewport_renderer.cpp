@@ -17,6 +17,10 @@ float yaw=25,pitch=18,panX=0,panY=0;
 Vec3 sceneLightPosition{2,4,2};
 float sceneLightColor[3]{1.f,.82f,.58f};
 float sceneLightPower=1.1f;
+bool sceneCameraEnabled=false;
+Vec3 sceneCameraPosition{0,2.5f,6};
+Vec3 sceneCameraTarget{0,0,0};
+float sceneCameraFov=48.f;
 std::mutex stateMutex;
 std::vector<Transform> transforms(1);
 std::vector<int> primitiveTypes(1,0);
@@ -88,6 +92,7 @@ extern "C" void GSFM_ViewportResize(int w,int h){width=std::max(1,w);height=std:
 extern "C" void GSFM_ViewportOrbit(float dx,float dy){std::lock_guard<std::mutex>l(stateMutex);yaw+=dx*.45f;pitch=std::clamp(pitch+dy*.35f,-80.f,80.f);}
 extern "C" void GSFM_ViewportPanCamera(float dx,float dy){std::lock_guard<std::mutex>l(stateMutex);panX+=dx*.008f;panY-=dy*.008f;}
 extern "C" void GSFM_ViewportSetQuality(int q){std::lock_guard<std::mutex>l(stateMutex);quality=std::clamp(q,0,2);}
+extern "C" void GSFM_ViewportSetSceneCamera(const float* values,int enabled){if(!values)return;std::lock_guard<std::mutex>l(stateMutex);sceneCameraEnabled=enabled!=0;sceneCameraPosition={values[0],values[1],values[2]};sceneCameraTarget={values[3],values[4],values[5]};sceneCameraFov=std::clamp(values[6],20.f,100.f);}
 extern "C" void GSFM_ViewportSetLight(float x,float y,float z,float r,float g,float b,float power){std::lock_guard<std::mutex>l(stateMutex);sceneLightPosition={x,y,z};sceneLightColor[0]=r;sceneLightColor[1]=g;sceneLightColor[2]=b;sceneLightPower=std::clamp(power,0.f,8.f);}
 extern "C" void GSFM_ViewportSetActors(int count){std::lock_guard<std::mutex>l(stateMutex);actorCount=std::clamp(count,1,128);transforms.resize((size_t)actorCount);primitiveTypes.resize((size_t)actorCount,0);for(int i=0;i<actorCount;i++)if(i>0&&transforms[(size_t)i].p[0]==0&&transforms[(size_t)i].p[2]==0){transforms[(size_t)i].p[0]=(i%4-1.5f)*1.35f;transforms[(size_t)i].p[1]=.55f;transforms[(size_t)i].p[2]=-(i/4)*1.45f;}}
 extern "C" void GSFM_ViewportSetActorPosition(int i,float x,float y,float z){std::lock_guard<std::mutex>l(stateMutex);if(i<0||i>=actorCount)return;transforms[(size_t)i].p[0]=x;transforms[(size_t)i].p[1]=y;transforms[(size_t)i].p[2]=z;}
