@@ -63,7 +63,9 @@ typedef struct GsfmScene {
 } GsfmScene;
 
 void gsfm_scene_init(GsfmScene *scene, int32_t fps, int32_t duration_frames);
-uint32_t gsfm_scene_add_object(GsfmScene *scene, int32_t type);\nint gsfm_scene_set_transform(GsfmScene *scene, uint32_t object_id,\n                             const GsfmTransform *transform);
+uint32_t gsfm_scene_add_object(GsfmScene *scene, int32_t type);
+int gsfm_scene_set_transform(GsfmScene *scene, uint32_t object_id,
+                             const GsfmTransform *transform);
 int gsfm_scene_add_keyframe(GsfmScene *scene, uint32_t object_id,
                             int32_t frame, const GsfmTransform *transform);
 int gsfm_scene_evaluate(const GsfmScene *scene, uint32_t object_id,
