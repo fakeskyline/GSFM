@@ -34,7 +34,8 @@ import kotlin.math.max
 class MainActivity : Activity() {
     companion object { private const val PICK_MODEL = 4102
         private const val PICK_TEXTURE = 4104
-        private const val PICK_EXPORT = 4105 }
+        private const val PICK_EXPORT = 4105
+        private const val PICK_SEQUENCE_GROUP = 4106 }
     private data class SceneItem(val id: Int, val name: String, val primitive: Int)
     private val items = mutableListOf<SceneItem>()
     private lateinit var renderer: SceneRenderer
@@ -159,6 +160,9 @@ class MainActivity : Activity() {
         addView(assetButton("✦ Point Light"){addPrimitive("Point Light",4)})
         addView(assetButton("Import GoldSrc"){pickModel()})
         addView(assetButton("Load _T.mdl"){pickTextureMdl()})
+        addView(assetButton("Load Seq Group 1"){pickSequenceGroup()})
+        addView(assetButton("Sequences"){showSequences()})
+        addView(assetButton("Skin Families"){showSkinFamilies()})
     }
 
     private fun buildToolPanel() = LinearLayout(this).apply {
@@ -294,6 +298,26 @@ class MainActivity : Activity() {
             }.setNegativeButton("Cancel",null).show()
     }
 
+    private fun showSequences() {
+        val count=NativeBridge.nativeGetSequenceCount()
+        if(count<=0){Toast.makeText(this,"Import a GoldSrc model first",Toast.LENGTH_SHORT).show();return}
+        val labels=Array(count){i->"Sequence $i"}
+        AlertDialog.Builder(this).setTitle("GoldSrc sequences").setItems(labels){_,which->
+            NativeBridge.nativeSetSequence(which);frame=0;timelineSeekBar.progress=0;updateTimeline();viewport.requestRender()
+        }.show()
+    }
+    private fun showSkinFamilies() {
+        val count=NativeBridge.nativeGetSkinFamilyCount()
+        if(count<=0){Toast.makeText(this,"No skin families in current model",Toast.LENGTH_SHORT).show();return}
+        val labels=Array(count){i->"Skin family $i"}
+        AlertDialog.Builder(this).setTitle("MDL skin families").setItems(labels){_,which->
+            NativeBridge.nativeSetSkinFamily(which);viewport.requestRender()
+        }.show()
+    }
+    private fun pickSequenceGroup() {
+        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*"}
+        startActivityForResult(intent,PICK_SEQUENCE_GROUP)
+    }
     private fun pickTextureMdl() {
         val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*"}
         startActivityForResult(intent,PICK_TEXTURE)
@@ -310,6 +334,15 @@ class MainActivity : Activity() {
         if(resultCode!=RESULT_OK)return
         val uri:Uri=data?.data?:return
         if(requestCode==PICK_EXPORT){renderMovie(uri);return}
+        if(requestCode==PICK_SEQUENCE_GROUP){
+            try {
+                val bytes=contentResolver.openInputStream(uri)?.use{it.readBytes()}?:error("Cannot read sequence group")
+                require(bytes.size<=64*1024*1024){"Sequence group exceeds 64 MiB"}
+                Toast.makeText(this,NativeBridge.nativeLoadSequenceGroup(1,bytes),Toast.LENGTH_LONG).show()
+                NativeBridge.nativeSetModelFrame(frame);viewport.requestRender()
+            }catch(e:Exception){Toast.makeText(this,"Sequence group failed: ${e.message}",Toast.LENGTH_LONG).show()}
+            return
+        }
         if(requestCode==PICK_TEXTURE){
             try {
                 val bytes=contentResolver.openInputStream(uri)?.use{it.readBytes()}?:error("Cannot read texture MDL")
