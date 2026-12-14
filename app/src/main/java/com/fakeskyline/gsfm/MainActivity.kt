@@ -127,7 +127,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.create("sans-serif-medium",0)
         },LinearLayout.LayoutParams(0,dp(44),1f))
-        addView(actionButton("Import MDL") { pickModel() })
+        addView(actionButton("Objects") { objectPanel.visibility=if(objectPanel.visibility==android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE })\n        addView(actionButton("Import MDL") { pickModel() })
         addView(actionButton("Render") { exportMovie() })
         addView(actionButton("Settings") { showRenderSettings() })
         addView(actionButton("Save") {
@@ -175,16 +175,16 @@ class MainActivity : Activity() {
         addView(TextView(this@MainActivity).apply{text="TRANSFORM";textSize=10f;setTextColor(Color.rgb(164,180,199));setPadding(0,dp(10),0,dp(4))})
         addView(assetButton("X  −   /   +"){adjustAxis(0)})
         addView(LinearLayout(this@MainActivity).apply {
-            addView(assetButton("X−"){nudge(0,-.25f)})
-            addView(assetButton("X+"){nudge(0,.25f)})
+            addView(assetButton("X−"){nudge(0,-.25f)},LinearLayout.LayoutParams(0,dp(38),1f))
+            addView(assetButton("X+"){nudge(0,.25f)},LinearLayout.LayoutParams(0,dp(38),1f))
         })
         addView(LinearLayout(this@MainActivity).apply {
-            addView(assetButton("Y−"){nudge(1,-.25f)})
-            addView(assetButton("Y+"){nudge(1,.25f)})
+            addView(assetButton("Y−"){nudge(1,-.25f)},LinearLayout.LayoutParams(0,dp(38),1f))
+            addView(assetButton("Y+"){nudge(1,.25f)},LinearLayout.LayoutParams(0,dp(38),1f))
         })
         addView(LinearLayout(this@MainActivity).apply {
-            addView(assetButton("Z−"){nudge(2,-.25f)})
-            addView(assetButton("Z+"){nudge(2,.25f)})
+            addView(assetButton("Z−"){nudge(2,-.25f)},LinearLayout.LayoutParams(0,dp(38),1f))
+            addView(assetButton("Z+"){nudge(2,.25f)},LinearLayout.LayoutParams(0,dp(38),1f))
         })
         addView(assetButton("−  Rotate"){currentTransform[4]-=15f;applyTransform()})
         addView(assetButton("+  Rotate"){currentTransform[4]+=15f;applyTransform()})
