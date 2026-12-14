@@ -2,7 +2,11 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <limits.h>\n\n_Static_assert(sizeof(GsfmStudioHeader) == 244u, "GoldSrc Studio header layout mismatch");\n_Static_assert(sizeof(GsfmStudioBone) == 112u, "GoldSrc bone layout mismatch");\n_Static_assert(sizeof(GsfmStudioSequence) == 176u, "GoldSrc sequence layout mismatch");
+#include <limits.h>
+
+_Static_assert(sizeof(GsfmStudioHeader) == 244u, "GoldSrc Studio header layout mismatch");
+_Static_assert(sizeof(GsfmStudioBone) == 112u, "GoldSrc bone layout mismatch");
+_Static_assert(sizeof(GsfmStudioSequence) == 176u, "GoldSrc sequence layout mismatch");
 
 static int range_ok(size_t total, int32_t offset, int32_t count, size_t stride) {
     size_t start, items;
