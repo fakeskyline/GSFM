@@ -63,6 +63,9 @@ std::vector<std::vector<uint8_t>> gSequenceGroupBytes(256);
 int32_t gActiveSequence = 0;
 int32_t gActiveSkinFamily = 0;
 bool gTextureReady = false;
+bool gModelBoundsReady = false;
+float gModelCenter[3]{0.f,0.f,0.f};
+float gModelScale = 1.f;
 
 void MultiplyMatrix(const float a[16],const float b[16],float out[16]){
  float result[16]{};
@@ -149,19 +152,28 @@ bool RebuildImportedModel(int32_t frame){
   }
  }
  if(vertices.empty())return false;
- // GoldSrc studio coordinates use Z-up; map them into the editor's Y-up space and fit the model to the viewport.
- float minimum[3]={vertices[0],vertices[1],vertices[2]},maximum[3]={vertices[0],vertices[1],vertices[2]};
+ // GoldSrc studio coordinates use Z-up; map into Y-up space.
  for(size_t i=0;i<vertices.size();i+=8u){
   const float x=vertices[i],y=vertices[i+1u],z=vertices[i+2u];
   vertices[i]=x;vertices[i+1u]=z;vertices[i+2u]=-y;
   const float nx=vertices[i+3u],ny=vertices[i+4u],nz=vertices[i+5u];
   vertices[i+3u]=nx;vertices[i+4u]=nz;vertices[i+5u]=-ny;
-  for(int axis=0;axis<3;axis++){minimum[axis]=std::min(minimum[axis],vertices[i+(size_t)axis]);maximum[axis]=std::max(maximum[axis],vertices[i+(size_t)axis]);}
  }
- const float extent=std::max({maximum[0]-minimum[0],maximum[1]-minimum[1],maximum[2]-minimum[2],0.001f});
- const float scale=2.2f/extent;
+ // Keep one normalization transform for the whole animation so the model never jumps or changes size between frames.
+ if(!gModelBoundsReady){
+  float minimum[3]={vertices[0],vertices[1],vertices[2]};
+  float maximum[3]={vertices[0],vertices[1],vertices[2]};
+  for(size_t i=0;i<vertices.size();i+=8u)for(int axis=0;axis<3;axis++){
+   minimum[axis]=std::min(minimum[axis],vertices[i+(size_t)axis]);
+   maximum[axis]=std::max(maximum[axis],vertices[i+(size_t)axis]);
+  }
+  const float extent=std::max({maximum[0]-minimum[0],maximum[1]-minimum[1],maximum[2]-minimum[2],0.001f});
+  for(int axis=0;axis<3;axis++)gModelCenter[axis]=(minimum[axis]+maximum[axis])*.5f;
+  gModelScale=2.2f/extent;
+  gModelBoundsReady=true;
+ }
  for(size_t i=0;i<vertices.size();i+=8u)for(int axis=0;axis<3;axis++)
-  vertices[i+(size_t)axis]=(vertices[i+(size_t)axis]-(minimum[axis]+maximum[axis])*.5f)*scale;
+  vertices[i+(size_t)axis]=(vertices[i+(size_t)axis]-gModelCenter[axis])*gModelScale;
  GSFM_ViewportSetGeometry(vertices.data(),static_cast<int>(vertices.size()/8u));
  if(!rgba.empty()&&!gTextureReady){GSFM_ViewportSetTexture(rgba.data(),textureWidth,textureHeight);gTextureReady=true;}
  return true;
@@ -311,6 +323,9 @@ Java_com_fakeskyline_gsfm_NativeBridge_nativeImportMdl(JNIEnv* env, jclass, jbyt
     }
     if(vertices.empty()) return env->NewStringUTF("MDL valid, but no drawable mesh data was found");
     gImportedModelBytes=bytes;
+    gActiveSequence=0;
+    gActiveSkinFamily=0;
+    gModelBoundsReady=false;
     gTextureReady=!rgba.empty();
     GSFM_ViewportSetModel(vertices.data(),static_cast<int>(vertices.size()/8u),
                           rgba.empty()?nullptr:rgba.data(),tw,th);
