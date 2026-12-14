@@ -118,11 +118,7 @@ class MainActivity : Activity() {
         val viewportLayer = FrameLayout(this)
         viewportLayer.addView(viewport, FrameLayout.LayoutParams(-1,-1))
         gizmoOverlay = TransformGizmoView(this) { axis, delta ->
-            when(axis) {
-                0 -> nudge(0, delta * .012f)
-                1 -> nudge(1, -delta * .012f)
-                2 -> nudge(2, delta * .012f)
-            }
+            nudge(axis, delta * .012f)
         }
         viewportLayer.addView(gizmoOverlay, FrameLayout.LayoutParams(-1,-1))
         center.addView(viewportLayer, LinearLayout.LayoutParams(-1,0,1f))
@@ -616,6 +612,8 @@ private class TransformGizmoView(
     private var lastY = 0f
     private var cx = 0f
     private var cy = 0f
+    private var activeUnitX = 1f
+    private var activeUnitY = 0f
     private var worldX = 0f
     private var worldY = 0f
     private var worldZ = 0f
@@ -623,78 +621,99 @@ private class TransformGizmoView(
         worldX=x;worldY=y;worldZ=z
         invalidate()
     }
-    private fun updateProjectedCenter() {
-        val point=NativeBridge.nativeViewportProjectPoint(worldX,worldY,worldZ)
-        if(point!=null&&point.size>=2){cx=point[0];cy=point[1]}
+    private fun project(x:Float,y:Float,z:Float):FloatArray? {
+        val p=NativeBridge.nativeViewportProjectPoint(x,y,z)
+        return if(p!=null&&p.size>=2&&p[0]>-999f) p else null
+    }
+    private fun updateProjectedCenter():Boolean {
+        val p=project(worldX,worldY,worldZ)?:return false
+        cx=p[0];cy=p[1]
+        return cx>=-100f&&cy>=-100f&&cx<=width+100f&&cy<=height+100f
+    }
+    private fun axisEnd(axis:Int):FloatArray {
+        val p=when(axis) {
+            0 -> project(worldX+1f,worldY,worldZ)
+            1 -> project(worldX,worldY+1f,worldZ)
+            else -> project(worldX,worldY,worldZ+1f)
+        }
+        var dx=(p?.get(0)?:cx+1f)-cx
+        var dy=(p?.get(1)?:cy)-cy
+        val magnitude=kotlin.math.hypot(dx,dy)
+        if(magnitude<.01f){dx=if(axis==1)0f else 1f;dy=if(axis==1)-1f else 0f}
+        else {dx/=magnitude;dy/=magnitude}
+        val l=length
+        return floatArrayOf(cx+dx*l,cy+dy*l,dx,dy)
     }
     private val length get() = 70f * resources.displayMetrics.density
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (mode != "MOVE") return
-        updateProjectedCenter()
-        if(cx < -100f || cy < -100f || cx > width+100f || cy > height+100f)return
-        drawAxis(canvas, cx + length, cy, android.graphics.Color.rgb(239, 83, 80), "X")
-        drawAxis(canvas, cx, cy - length, android.graphics.Color.rgb(102, 214, 132), "Y")
-        drawAxis(canvas, cx + length * .68f, cy + length * .68f, android.graphics.Color.rgb(86, 156, 255), "Z")
-        fillPaint.color = android.graphics.Color.WHITE
-        canvas.drawCircle(cx, cy, 5f * resources.displayMetrics.density, fillPaint)
+        if(mode!="MOVE"||!updateProjectedCenter())return
+        val colors=intArrayOf(android.graphics.Color.rgb(239,83,80),android.graphics.Color.rgb(102,214,132),android.graphics.Color.rgb(86,156,255))
+        val labels=arrayOf("X","Y","Z")
+        for(axis in 0..2){
+            val e=axisEnd(axis)
+            drawAxis(canvas,e[0],e[1],colors[axis],labels[axis])
+        }
+        fillPaint.color=android.graphics.Color.WHITE
+        canvas.drawCircle(cx,cy,5f*resources.displayMetrics.density,fillPaint)
     }
 
-    private fun drawAxis(canvas: Canvas, x: Float, y: Float, color: Int, label: String) {
-        linePaint.color = color
-        fillPaint.color = color
-        canvas.drawLine(cx, cy, x, y, linePaint)
-        val angle = kotlin.math.atan2((y-cy).toDouble(), (x-cx).toDouble())
-        val size = 13f * resources.displayMetrics.density
-        val path = Path().apply {
+    private fun drawAxis(canvas:Canvas,x:Float,y:Float,color:Int,label:String) {
+        linePaint.color=color
+        fillPaint.color=color
+        canvas.drawLine(cx,cy,x,y,linePaint)
+        val angle=kotlin.math.atan2((y-cy).toDouble(),(x-cx).toDouble())
+        val size=13f*resources.displayMetrics.density
+        val path=Path().apply {
             moveTo(x,y)
             lineTo((x-size*kotlin.math.cos(angle-.48)).toFloat(),(y-size*kotlin.math.sin(angle-.48)).toFloat())
             lineTo((x-size*kotlin.math.cos(angle+.48)).toFloat(),(y-size*kotlin.math.sin(angle+.48)).toFloat())
             close()
         }
-        canvas.drawPath(path, fillPaint)
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = android.graphics.Color.WHITE
-            textSize = 12f * resources.displayMetrics.density
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        canvas.drawPath(path,fillPaint)
+        val text=Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color=android.graphics.Color.WHITE
+            textSize=12f*resources.displayMetrics.density
+            typeface=android.graphics.Typeface.DEFAULT_BOLD
         }
-        canvas.drawText(label, x + 5f, y - 5f, text)
+        canvas.drawText(label,x+5f,y-5f,text)
     }
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        when (event.action) {
+    override fun onTouchEvent(event:MotionEvent):Boolean {
+        when(event.action) {
             MotionEvent.ACTION_DOWN -> {
-                updateProjectedCenter()
-                if(cx < -100f || cy < -100f || cx > width+100f || cy > height+100f)return false
-                val l = length
-                val ends = arrayOf(floatArrayOf(cx+l,cy),floatArrayOf(cx,cy-l),floatArrayOf(cx+l*.68f,cy+l*.68f))
-                activeAxis = -1
-                ends.forEachIndexed { index, p ->
-                    val vx=p[0]-cx
-                    val vy=p[1]-cy
+                if(mode!="MOVE"||!updateProjectedCenter())return false
+                activeAxis=-1
+                for(axis in 0..2){
+                    val e=axisEnd(axis)
+                    val vx=e[0]-cx
+                    val vy=e[1]-cy
                     val t=(((event.x-cx)*vx+(event.y-cy)*vy)/(vx*vx+vy*vy)).coerceIn(0f,1f)
                     val px=cx+t*vx
                     val py=cy+t*vy
-                    if(kotlin.math.hypot(event.x-px,event.y-py)<28f*resources.displayMetrics.density) activeAxis=index
+                    if(kotlin.math.hypot(event.x-px,event.y-py)<28f*resources.displayMetrics.density){
+                        activeAxis=axis
+                        activeUnitX=e[2]
+                        activeUnitY=e[3]
+                    }
                 }
-                if(activeAxis<0) return false
+                if(activeAxis<0)return false
                 lastX=event.x
                 lastY=event.y
                 parent?.requestDisallowInterceptTouchEvent(true)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if(activeAxis<0) return false
+                if(activeAxis<0)return false
                 val dx=event.x-lastX
                 val dy=event.y-lastY
                 lastX=event.x
                 lastY=event.y
-                val delta=when(activeAxis){0->dx;1->dy;else->(dx+dy)*.7071f}
-                onAxisDrag(activeAxis,delta)
+                onAxisDrag(activeAxis,dx*activeUnitX+dy*activeUnitY)
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP,MotionEvent.ACTION_CANCEL -> {
                 val handled=activeAxis>=0
                 activeAxis=-1
                 parent?.requestDisallowInterceptTouchEvent(false)
