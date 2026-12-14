@@ -179,6 +179,11 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity,"$mode tool",Toast.LENGTH_SHORT).show()
             })
         }
+        addView(assetButton(if(cameraEnabled) "● USE CAMERA" else "USE CAMERA") {
+            cameraEnabled=!cameraEnabled
+            updateSceneCamera()
+            viewport.requestRender()
+        })
         addView(TextView(this@MainActivity).apply{text="TRANSFORM";textSize=10f;setTextColor(Color.rgb(164,180,199));setPadding(0,dp(10),0,dp(4))})
         addView(assetButton("X  −   /   +"){adjustAxis(0)})
         addView(LinearLayout(this@MainActivity).apply {
