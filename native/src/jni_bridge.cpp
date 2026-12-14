@@ -408,6 +408,17 @@ Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportPanCamera(JNIEnv*,jclass,jf
 extern "C" JNIEXPORT void JNICALL
 Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportSetQuality(JNIEnv*,jclass,jint q){GSFM_ViewportSetQuality((int)q);}
 
+
+extern "C" void GSFM_ViewportProjectPoint(float x,float y,float z,float* out);
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportProjectPoint(JNIEnv* env,jclass,jfloat x,jfloat y,jfloat z){
+ float projected[2]{-1000.f,-1000.f};
+ GSFM_ViewportProjectPoint((float)x,(float)y,(float)z,projected);
+ jfloatArray result=env->NewFloatArray(2);
+ if(result)env->SetFloatArrayRegion(result,0,2,projected);
+ return result;
+}
+
 extern "C" void GSFM_ViewportCreate();
 extern "C" void GSFM_ViewportResize(int width, int height);
 extern "C" void GSFM_ViewportDraw();
