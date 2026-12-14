@@ -127,7 +127,8 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.create("sans-serif-medium",0)
         },LinearLayout.LayoutParams(0,dp(44),1f))
-        addView(actionButton("Objects") { objectPanel.visibility=if(objectPanel.visibility==android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE })\n        addView(actionButton("Import MDL") { pickModel() })
+        addView(actionButton("Objects") { objectPanel.visibility=if(objectPanel.visibility==android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE })
+        addView(actionButton("Import MDL") { pickModel() })
         addView(actionButton("Render") { exportMovie() })
         addView(actionButton("Settings") { showRenderSettings() })
         addView(actionButton("Save") {
