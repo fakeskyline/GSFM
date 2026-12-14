@@ -1,6 +1,7 @@
 #include "gsfm/geometry.h"
 
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -180,5 +181,40 @@ int gsfm_studio_decode_mesh(const GsfmStudioView *view,
     out->triangle_count = triangles;
     out->texture_index = texture_index;
     if (error != NULL && error_capacity > 0) error[0] = '\0';
+    return 1;
+}
+
+int gsfm_studio_skin_mesh(GsfmStudioMeshData *mesh,
+                          const float *bone_matrices, int32_t bone_count) {
+    int32_t i;
+    if (mesh == NULL || bone_matrices == NULL || bone_count <= 0 ||
+        mesh->vertices == NULL || mesh->vertex_bones == NULL ||
+        mesh->normal_bones == NULL || mesh->vertex_count <= 0) return 0;
+    for (i = 0; i < mesh->vertex_count; ++i) {
+        GsfmRenderVertex *vertex = &mesh->vertices[i];
+        const uint8_t vb = mesh->vertex_bones[i];
+        const uint8_t nb = mesh->normal_bones[i];
+        const float *vm, *nm;
+        float x, y, z, nx, ny, nz, length;
+        if (vb >= (uint8_t)bone_count || nb >= (uint8_t)bone_count) return 0;
+        vm = bone_matrices + (size_t)vb * 16u;
+        nm = bone_matrices + (size_t)nb * 16u;
+        x = vertex->position[0]; y = vertex->position[1]; z = vertex->position[2];
+        nx = vertex->normal[0]; ny = vertex->normal[1]; nz = vertex->normal[2];
+        vertex->position[0] = vm[0] * x + vm[4] * y + vm[8] * z + vm[12];
+        vertex->position[1] = vm[1] * x + vm[5] * y + vm[9] * z + vm[13];
+        vertex->position[2] = vm[2] * x + vm[6] * y + vm[10] * z + vm[14];
+        vertex->normal[0] = nm[0] * nx + nm[4] * ny + nm[8] * nz;
+        vertex->normal[1] = nm[1] * nx + nm[5] * ny + nm[9] * nz;
+        vertex->normal[2] = nm[2] * nx + nm[6] * ny + nm[10] * nz;
+        length = sqrtf(vertex->normal[0] * vertex->normal[0] +
+                       vertex->normal[1] * vertex->normal[1] +
+                       vertex->normal[2] * vertex->normal[2]);
+        if (length > 0.000001f) {
+            vertex->normal[0] /= length;
+            vertex->normal[1] /= length;
+            vertex->normal[2] /= length;
+        }
+    }
     return 1;
 }
