@@ -20,7 +20,8 @@ import android.widget.Toast
 import kotlin.math.max
 
 class MainActivity : Activity() {
-    companion object { private const val PICK_MODEL = 4102 }
+    companion object { private const val PICK_MODEL = 4102
+        private const val PICK_TEXTURE = 4104 }
     private data class SceneItem(val id: Int, val name: String, val primitive: Int)
     private val items = mutableListOf<SceneItem>()
     private lateinit var renderer: SceneRenderer
@@ -143,6 +144,7 @@ class MainActivity : Activity() {
         addView(assetButton("◉ Sphere"){addPrimitive("Sphere",3)})
         addView(assetButton("✦ Point Light"){addPrimitive("Point Light",4)})
         addView(assetButton("Import GoldSrc"){pickModel()})
+        addView(assetButton("Load _T.mdl"){pickTextureMdl()})
     }
 
     private fun buildToolPanel() = LinearLayout(this).apply {
@@ -278,6 +280,10 @@ class MainActivity : Activity() {
             }.setNegativeButton("Cancel",null).show()
     }
 
+    private fun pickTextureMdl() {
+        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);type="*/*"}
+        startActivityForResult(intent,PICK_TEXTURE)
+    }
     private fun pickModel() {
         val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
             addCategory(Intent.CATEGORY_OPENABLE);type="*/*"
