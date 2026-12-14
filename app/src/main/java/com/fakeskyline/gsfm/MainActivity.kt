@@ -80,6 +80,7 @@ class MainActivity : Activity() {
         NativeBridge.nativeSceneSetTransform(selectedActorId, currentTransform)
         items.add(SceneItem(selectedActorId, "Actor 01", 0))
         renderer = SceneRenderer(1)
+        renderer.setActorTransform(0, currentTransform)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(18,20,24))
@@ -108,6 +109,8 @@ class MainActivity : Activity() {
                 when(tool) {
                     "ORBIT" -> renderer.orbit(dx,dy)
                     "PAN" -> renderer.pan(dx,dy)
+                    "ROTATE" -> transformSelected(1,dy*.55f,dx*.55f)
+                    "SCALE" -> transformSelected(2,dx*.012f,0f)
                 }
                 requestRender()
             }
@@ -354,7 +357,7 @@ class MainActivity : Activity() {
         if(count<=0){Toast.makeText(this,"Import a GoldSrc model first",Toast.LENGTH_SHORT).show();return}
         val labels=Array(count){i->"Sequence $i"}
         AlertDialog.Builder(this).setTitle("GoldSrc sequences").setItems(labels){_,which->
-            NativeBridge.nativeSetSequence(which);frame=0;timelineSeekBar.progress=0;updateTimeline();viewport.requestRender()
+            NativeBridge.nativeSetSequence(which);frame=0;timelineSeekBar.progress=0;NativeBridge.nativeSetModelFrame(0);updateTimeline();viewport.requestRender()
         }.show()
     }
     private fun showSkinFamilies() {
