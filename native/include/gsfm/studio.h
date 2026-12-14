@@ -41,6 +41,21 @@ typedef struct GsfmStudioBoneController {
     int32_t bone, type, start, end, rest, index;
 } GsfmStudioBoneController;
 
+typedef struct GsfmStudioSequence {
+    char label[32];
+    float fps;
+    int32_t flags, activity, activity_weight;
+    int32_t num_events, event_index, num_frames;
+    int32_t num_pivots, pivot_index, motion_type, motion_bone;
+    float linear_movement[3];
+    int32_t auto_move_position_index, auto_move_angle_index;
+    float bounds_min[3], bounds_max[3];
+    int32_t num_blends, animation_index;
+    int32_t blend_type[2];
+    float blend_start[2], blend_end[2];
+    int32_t blend_parent, sequence_group, entry_node, exit_node, node_flags, next_sequence;
+} GsfmStudioSequence;
+
 typedef struct GsfmStudioTexture {
     char name[64];
     int32_t flags, width, height, index;
@@ -91,7 +106,7 @@ int gsfm_studio_get_bone(const GsfmStudioView *view, int32_t index,
                          GsfmStudioBone *out);
 int gsfm_studio_get_controller(const GsfmStudioView *view, int32_t index,
                                GsfmStudioBoneController *out);
-int gsfm_studio_get_texture(const GsfmStudioView *view, int32_t index,
+int gsfm_studio_get_sequence(const GsfmStudioView *view, int32_t index,\n                             GsfmStudioSequence *out);\nint gsfm_studio_get_texture(const GsfmStudioView *view, int32_t index,
                             GsfmStudioTextureInfo *out);
 int32_t gsfm_studio_skin_texture(const GsfmStudioView *view,
                                  int32_t family, int32_t reference);
