@@ -82,9 +82,25 @@ void draw(const std::vector<V>&v,const Mat4&vp,const Transform&t,float r,float g
  glDisableVertexAttribArray(aPos);glDisableVertexAttribArray(aNormal);glDisableVertexAttribArray(aUv);
 }
 void uploadTexture(){
- if(!textureDirty)return;if(modelTexture)glDeleteTextures(1,&modelTexture);modelTexture=0;
- if(modelWidth>0&&modelHeight>0&&!modelRgba.empty()){glGenTextures(1,&modelTexture);glBindTexture(GL_TEXTURE_2D,modelTexture);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);glPixelStorei(GL_UNPACK_ALIGNMENT,1);glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,modelWidth,modelHeight,0,GL_RGBA,GL_UNSIGNED_BYTE,modelRgba.data());}
- textureDirty=false;
+ std::vector<uint8_t> pixels;
+ int w=0,h=0;
+ {
+  std::lock_guard<std::mutex> lock(stateMutex);
+  if(!textureDirty)return;
+  pixels=modelRgba;w=modelWidth;h=modelHeight;textureDirty=false;
+ }
+ if(modelTexture)glDeleteTextures(1,&modelTexture);
+ modelTexture=0;
+ if(w>0&&h>0&&!pixels.empty()){
+  glGenTextures(1,&modelTexture);
+  glBindTexture(GL_TEXTURE_2D,modelTexture);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+  glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+  glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+ }
 }
 }
 extern "C" void GSFM_ViewportCreate(){ensureProgram();glEnable(GL_DEPTH_TEST);glClearColor(.075f,.085f,.105f,1);grid.clear();for(int i=-20;i<=20;i++){float p=i*.5f;grid.insert(grid.end(),{p,0,-10,p,0,10,-10,0,p,10,0,p});}}
@@ -119,7 +135,7 @@ extern "C" void GSFM_ViewportDraw(){
  float cy,cp,px,py;int count,q;bool useSceneCamera;Vec3 cameraPosition,cameraTarget;float cameraFov;std::vector<Transform> ts;std::vector<int> types;std::vector<V> imported;
  {std::lock_guard<std::mutex>l(stateMutex);cy=yaw;cp=pitch;px=panX;py=panY;count=actorCount;q=quality;useSceneCamera=sceneCameraEnabled;cameraPosition=sceneCameraPosition;cameraTarget=sceneCameraTarget;cameraFov=sceneCameraFov;ts=transforms;types=primitiveTypes;imported=modelVertices;}
  const float renderScale=q==0?.5f:(q==1?.75f:1.f);const int rw=std::max(1,(int)(width*renderScale)),rh=std::max(1,(int)(height*renderScale));glViewport((width-rw)/2,(height-rh)/2,rw,rh);
- uploadTexture();const float pi=3.14159265f,yr=cy*pi/180,pr=cp*pi/180,radius=8.5f;
+ uploadTexture();const float pi=3.14159265f,yr=cy*pi/180,pr=cp*pi/180,radius=5.5f;
  Vec3 target=useSceneCamera?cameraTarget:Vec3{px,py,0};
  Vec3 eye=useSceneCamera?cameraPosition:Vec3{radius*std::cos(pr)*std::sin(yr)+px,radius*std::sin(pr)+1+py,radius*std::cos(pr)*std::cos(yr)};
  Mat4 proj,view,vp;perspective((useSceneCamera?cameraFov:48.f)*pi/180,(float)width/(float)height,.05f,500,proj);lookAt(eye,target,{0,1,0},view);multiply(proj,view,vp);glUseProgram(program);
