@@ -251,6 +251,7 @@ extern "C" void GSFM_ViewportSetActorPrimitive(int index, int type);
 extern "C" void GSFM_ViewportPanCamera(float dx, float dy);
 extern "C" void GSFM_ViewportSetQuality(int quality);
 extern "C" void GSFM_ViewportSetLight(float x,float y,float z,float r,float g,float b,float power);
+extern "C" void GSFM_ViewportSetSceneCamera(const float* values,int enabled);
 extern "C" void GSFM_ViewportSetTexture(const uint8_t* rgba, int width, int height);
 extern "C" void GSFM_ViewportSetModel(const float* vertices, int vertexCount,
                                        const uint8_t* rgba, int width, int height);
@@ -381,6 +382,18 @@ Java_com_fakeskyline_gsfm_NativeBridge_nativeImportTextureMdl(JNIEnv* env,jclass
   return env->NewStringUTF("Companion GoldSrc texture loaded and palette converted to RGBA");
  }
  return env->NewStringUTF("No embedded textures found in selected MDL");
+}
+
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportSetLight(JNIEnv*,jclass,jfloat x,jfloat y,jfloat z,jfloat r,jfloat g,jfloat b,jfloat power){
+ GSFM_ViewportSetLight((float)x,(float)y,(float)z,(float)r,(float)g,(float)b,(float)power);
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportSetSceneCamera(JNIEnv* env,jclass,jfloatArray values,jboolean enabled){
+ if(values==nullptr||env->GetArrayLength(values)<7)return;
+ jfloat raw[7]{};env->GetFloatArrayRegion(values,0,7,raw);
+ if(!env->ExceptionCheck())GSFM_ViewportSetSceneCamera(raw,enabled?1:0);
 }
 
 extern "C" JNIEXPORT void JNICALL
