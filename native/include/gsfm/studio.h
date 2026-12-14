@@ -38,7 +38,7 @@ typedef struct GsfmStudioBone {
 } GsfmStudioBone;
 
 typedef struct GsfmStudioBoneController {
-    int32_t bone, type, start, end, rest, index;
+    int32_t bone, type;\n    float start, end;\n    int32_t rest, index;
 } GsfmStudioBoneController;
 
 typedef struct GsfmStudioSequence {
