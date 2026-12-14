@@ -195,6 +195,37 @@ Java_com_fakeskyline_gsfm_NativeBridge_nativeImportMdl(JNIEnv* env, jclass, jbyt
         (rgba.empty()?"\nTexture: external or unavailable":"\nTexture: embedded palette converted to RGBA");
     return env->NewStringUTF(report.c_str());
 }
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeImportTextureMdl(JNIEnv* env,jclass,jbyteArray fileBytes){
+ if(!fileBytes)return env->NewStringUTF("No texture MDL selected");
+ jsize length=env->GetArrayLength(fileBytes);
+ if(length<=0||length>64*1024*1024)return env->NewStringUTF("Texture MDL exceeds 64 MiB");
+ std::vector<uint8_t> bytes((size_t)length);
+ env->GetByteArrayRegion(fileBytes,0,length,reinterpret_cast<jbyte*>(bytes.data()));
+ if(env->ExceptionCheck())return nullptr;
+ GsfmStudioView view{};char error[160]{};
+ if(!gsfm_studio_open(bytes.data(),bytes.size(),&view,error,sizeof(error)))return env->NewStringUTF(error);
+ for(int32_t i=0;i<view.header->num_textures;i++){
+  GsfmStudioTextureInfo tex{};
+  if(!gsfm_studio_get_texture(&view,i,&tex)||tex.width>2048||tex.height>2048)continue;
+  const size_t count=(size_t)tex.width*(size_t)tex.height;
+  std::vector<uint8_t> rgba(count*4u);
+  for(size_t p=0;p<count;p++){
+   uint8_t ix=tex.indexed_pixels[p];
+   if(ix<tex.palette_entries){
+    rgba[p*4u]=tex.palette_rgb[(size_t)ix*3u];
+    rgba[p*4u+1u]=tex.palette_rgb[(size_t)ix*3u+1u];
+    rgba[p*4u+2u]=tex.palette_rgb[(size_t)ix*3u+2u];
+   }else rgba[p*4u]=rgba[p*4u+1u]=rgba[p*4u+2u]=255;
+   rgba[p*4u+3u]=255;
+  }
+  GSFM_ViewportSetTexture(rgba.data(),tex.width,tex.height);
+  return env->NewStringUTF("Companion GoldSrc texture loaded and palette converted to RGBA");
+ }
+ return env->NewStringUTF("No embedded textures found in selected MDL");
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportSetActorTransform(JNIEnv* env,jclass,jint index,jfloatArray values){
     if(!values||env->GetArrayLength(values)<9)return;jfloat raw[9]{};env->GetFloatArrayRegion(values,0,9,raw);
