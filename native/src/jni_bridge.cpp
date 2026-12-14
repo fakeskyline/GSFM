@@ -38,3 +38,30 @@ Java_com_fakeskyline_gsfm_NativeBridge_inspectMdl(
         "\nHeader validated. Geometry decoding is the next importer stage.";
     return env->NewStringUTF(report.c_str());
 }
+
+extern "C" void GSFM_ViewportCreate();
+extern "C" void GSFM_ViewportResize(int width, int height);
+extern "C" void GSFM_ViewportDraw();
+extern "C" void GSFM_ViewportOrbit(float dx, float dy);
+extern "C" void GSFM_ViewportSetActors(int count);
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportCreate(JNIEnv*, jclass) {
+    GSFM_ViewportCreate();
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportResize(JNIEnv*, jclass, jint width, jint height) {
+    GSFM_ViewportResize(static_cast<int>(width), static_cast<int>(height));
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportDraw(JNIEnv*, jclass) {
+    GSFM_ViewportDraw();
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportOrbit(JNIEnv*, jclass, jfloat dx, jfloat dy) {
+    GSFM_ViewportOrbit(static_cast<float>(dx), static_cast<float>(dy));
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportSetActors(JNIEnv*, jclass, jint count) {
+    GSFM_ViewportSetActors(static_cast<int>(count));
+}
