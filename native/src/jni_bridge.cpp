@@ -130,7 +130,9 @@ extern "C" void GSFM_ViewportSetActorPosition(int index, float x, float y, float
 extern "C" void GSFM_ViewportSetActorTransform(int index, const float* transform);
 extern "C" void GSFM_ViewportSetActorPrimitive(int index, int type);
 extern "C" void GSFM_ViewportPanCamera(float dx, float dy);
-extern "C" void GSFM_ViewportSetQuality(int quality);\nextern "C" void GSFM_ViewportSetLight(float x,float y,float z,float r,float g,float b,float power);
+extern "C" void GSFM_ViewportSetQuality(int quality);
+extern "C" void GSFM_ViewportSetLight(float x,float y,float z,float r,float g,float b,float power);
+extern "C" void GSFM_ViewportSetTexture(const uint8_t* rgba, int width, int height);
 extern "C" void GSFM_ViewportSetModel(const float* vertices, int vertexCount,
                                        const uint8_t* rgba, int width, int height);
 
