@@ -128,7 +128,8 @@ extern "C" void GSFM_ViewportCreate();
 extern "C" void GSFM_ViewportResize(int width, int height);
 extern "C" void GSFM_ViewportDraw();
 extern "C" void GSFM_ViewportOrbit(float dx, float dy);
-extern "C" void GSFM_ViewportSetActors(int count);\nextern "C" void GSFM_ViewportSetActorPosition(int index, float x, float y, float z);
+extern "C" void GSFM_ViewportSetActors(int count);
+extern "C" void GSFM_ViewportSetActorPosition(int index, float x, float y, float z);
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportCreate(JNIEnv*, jclass) {
