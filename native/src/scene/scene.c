@@ -53,6 +53,20 @@ uint32_t gsfm_scene_add_object(GsfmScene *scene, int32_t type) {
     return object->id;
 }
 
+
+int gsfm_scene_set_transform(GsfmScene *scene, uint32_t object_id,
+                             const GsfmTransform *transform) {
+    int32_t i;
+    if (scene == NULL || transform == NULL) return 0;
+    for (i = 0; i < scene->object_count; ++i) {
+        if (scene->objects[i].id == object_id) {
+            scene->objects[i].transform = *transform;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int gsfm_scene_add_keyframe(GsfmScene *scene, uint32_t object_id,
                             int32_t frame, const GsfmTransform *transform) {
     int i, insert_at;
