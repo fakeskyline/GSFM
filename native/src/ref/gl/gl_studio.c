@@ -69,7 +69,8 @@ static void begin_frame(int width, int height) {
 static void draw_studio_mesh(const GsfmRenderVertex *vertices, int vertex_count,
                              const uint16_t *indices, int index_count,
                              const float *mvp, const uint8_t *rgba) {
-    if (vertices == NULL || mvp == NULL ||\n        vertex_count <= 0 || index_count <= 0) return;
+    if (vertices == NULL || mvp == NULL ||
+        vertex_count <= 0 || index_count <= 0) return;
     ensure_program();
     if (g_program == 0) return;
     glUseProgram(g_program);
@@ -88,7 +89,8 @@ static void draw_studio_mesh(const GsfmRenderVertex *vertices, int vertex_count,
                           (GLsizei)sizeof(GsfmRenderVertex), &vertices[0].normal[0]);
     glVertexAttribPointer((GLuint)g_uv, 2, GL_FLOAT, GL_FALSE,
                           (GLsizei)sizeof(GsfmRenderVertex), &vertices[0].uv[0]);
-    if (indices != NULL) glDrawElements(GL_TRIANGLES, index_count, GL_UNSIGNED_SHORT, indices);\n    else glDrawArrays(GL_TRIANGLES, 0, index_count);
+    if (indices != NULL) glDrawElements(GL_TRIANGLES, index_count, GL_UNSIGNED_SHORT, indices);
+    else glDrawArrays(GL_TRIANGLES, 0, index_count);
     glDisableVertexAttribArray((GLuint)g_position);
     glDisableVertexAttribArray((GLuint)g_normal);
     glDisableVertexAttribArray((GLuint)g_uv);
