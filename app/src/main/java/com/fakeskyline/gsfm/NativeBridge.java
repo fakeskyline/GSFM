@@ -13,4 +13,9 @@ public final class NativeBridge {
      * The native parser validates all top-level offsets before reading tables.
      */
     public static native String inspectMdl(byte[] fileBytes);
+    public static native void nativeViewportCreate();
+    public static native void nativeViewportResize(int width, int height);
+    public static native void nativeViewportDraw();
+    public static native void nativeViewportOrbit(float dx, float dy);
+    public static native void nativeViewportSetActors(int count);
 }
