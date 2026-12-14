@@ -150,3 +150,10 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportSetActors(JNIEnv*, jclass, jint count) {
     GSFM_ViewportSetActors(static_cast<int>(count));
 }
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeViewportSetActorPosition(
+        JNIEnv*, jclass, jint index, jfloat x, jfloat y, jfloat z) {
+    GSFM_ViewportSetActorPosition(static_cast<int>(index),
+                                  static_cast<float>(x), static_cast<float>(y),
+                                  static_cast<float>(z));
+}
