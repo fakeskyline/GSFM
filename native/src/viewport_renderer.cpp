@@ -130,6 +130,27 @@ extern "C" void GSFM_ViewportSetModel(const float*data,int count,const uint8_t*r
  if(rgba&&w>0&&h>0&&(size_t)w*(size_t)h<=16777216u)modelRgba.assign(rgba,rgba+(size_t)w*(size_t)h*4u);
  textureDirty=true;
 }
+
+extern "C" void GSFM_ViewportProjectPoint(float x,float y,float z,float* out){
+ if(!out)return;
+ float cy,cp,px,py;bool useCamera;Vec3 cameraPosition,cameraTarget;float fov;int w,h;
+ {
+  std::lock_guard<std::mutex> lock(stateMutex);
+  cy=yaw;cp=pitch;px=panX;py=panY;useCamera=sceneCameraEnabled;
+  cameraPosition=sceneCameraPosition;cameraTarget=sceneCameraTarget;fov=sceneCameraFov;w=width;h=height;
+ }
+ const float pi=3.14159265f,yr=cy*pi/180.f,pr=cp*pi/180.f,radius=5.5f;
+ Vec3 target=useCamera?cameraTarget:Vec3{px,py,0};
+ Vec3 eye=useCamera?cameraPosition:Vec3{radius*std::cos(pr)*std::sin(yr)+px,radius*std::sin(pr)+1+py,radius*std::cos(pr)*std::cos(yr)};
+ Mat4 proj,view,vp;perspective((useCamera?fov:48.f)*pi/180.f,(float)w/(float)h,.05f,500.f,proj);lookAt(eye,target,{0,1,0},view);multiply(proj,view,vp);
+ const float cx=vp[0]*x+vp[4]*y+vp[8]*z+vp[12];
+ const float cyv=vp[1]*x+vp[5]*y+vp[9]*z+vp[13];
+ const float cw=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
+ if(cw<=.001f){out[0]=-1000.f;out[1]=-1000.f;return;}
+ out[0]=(cx/cw*.5f+.5f)*(float)w;
+ out[1]=(1.f-(cyv/cw*.5f+.5f))*(float)h;
+}
+
 extern "C" void GSFM_ViewportDraw(){
  ensureProgram();if(!program)return;glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  float cy,cp,px,py;int count,q;bool useSceneCamera;Vec3 cameraPosition,cameraTarget;float cameraFov;std::vector<Transform> ts;std::vector<int> types;std::vector<V> imported;
