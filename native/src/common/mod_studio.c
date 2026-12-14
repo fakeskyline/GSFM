@@ -2,7 +2,7 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <limits.h>
+#include <limits.h>\n\n_Static_assert(sizeof(GsfmStudioHeader) == 244u, "GoldSrc Studio header layout mismatch");\n_Static_assert(sizeof(GsfmStudioBone) == 112u, "GoldSrc bone layout mismatch");\n_Static_assert(sizeof(GsfmStudioSequence) == 176u, "GoldSrc sequence layout mismatch");
 
 static int range_ok(size_t total, int32_t offset, int32_t count, size_t stride) {
     size_t start, items;
@@ -86,6 +86,21 @@ int gsfm_studio_get_controller(const GsfmStudioView *view, int32_t index, GsfmSt
     if (!view || !view->header || !out || index < 0 || index >= view->header->num_bone_controllers) return 0;
     memcpy(out, view->bytes + view->header->bone_controller_index + (size_t)index * sizeof(*out), sizeof(*out));
     return out->bone >= -1 && out->bone < view->header->num_bones;
+}
+
+int gsfm_studio_get_sequence(const GsfmStudioView *view, int32_t index, GsfmStudioSequence *out) {
+    if (!view || !view->header || !out || index < 0 || index >= view->header->num_sequences) return 0;
+    memcpy(out, view->bytes + view->header->sequence_index + (size_t)index * sizeof(*out), sizeof(*out));
+    if (out->num_frames < 1 || out->num_frames > 100000 ||
+        out->num_blends < 1 || out->num_blends > 16 ||
+        out->sequence_group < 0 || out->sequence_group >= view->header->num_sequence_groups ||
+        out->animation_index < 0) return 0;
+    if (out->sequence_group == 0) {
+        size_t records = (size_t)out->num_blends * (size_t)view->header->num_bones;
+        if (records > SIZE_MAX / 12u || (size_t)out->animation_index > view->size ||
+            records * 12u > view->size - (size_t)out->animation_index) return 0;
+    }
+    return 1;
 }
 
 int gsfm_studio_get_texture(const GsfmStudioView *view, int32_t index, GsfmStudioTextureInfo *out) {
