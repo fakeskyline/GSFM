@@ -9,6 +9,8 @@ import android.opengl.Matrix
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.content.Intent
+import android.net.Uri
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -23,6 +25,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 class MainActivity : Activity() {
+    companion object { private const val PICK_MODEL = 4102 }
     private lateinit var renderer: SceneRenderer
     private lateinit var timelineLabel: TextView
     private var actorCount = 1
@@ -51,6 +54,14 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             typeface = android.graphics.Typeface.create("sans-serif-medium", 0)
         }, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(button("Import MDL") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "application/x-msdownload"))
+            }
+            startActivityForResult(intent, PICK_MODEL)
+        })
         header.addView(button("Save") {
             prefs.edit().putInt("actors", actorCount).putInt("keys", keyCount).apply()
             Toast.makeText(this, "Scene state saved", Toast.LENGTH_SHORT).show()
@@ -124,6 +135,32 @@ class MainActivity : Activity() {
         panel.addView(controls)
         root.addView(panel)
         setContentView(root)
+    }
+
+    @Deprecated("Use the document picker result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_MODEL || resultCode != RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        try {
+            val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 64 * 1024 * 1024) { "Model exceeds 64 MiB import limit" }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } ?: error("Cannot read selected file")
+            val report = NativeBridge.inspectMdl(bytes)
+            Toast.makeText(this, report, Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "MDL import failed: ${error.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun button(label: String, action: () -> Unit) = Button(this).apply {
