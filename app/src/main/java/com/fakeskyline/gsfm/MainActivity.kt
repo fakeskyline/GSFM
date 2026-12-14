@@ -126,7 +126,7 @@ class MainActivity : Activity() {
         })
         panel.addView(top)
 
-        panel.addView(SeekBar(this).apply {
+        timelineSeekBar = SeekBar(this).apply {
             max = 240
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
@@ -135,7 +135,8 @@ class MainActivity : Activity() {
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
                 override fun onStopTrackingTouch(bar: SeekBar?) {}
             })
-        })
+        }
+        panel.addView(timelineSeekBar)
 
         val controls = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -172,6 +173,7 @@ class MainActivity : Activity() {
         panel.addView(controls)
         root.addView(panel)
         setContentView(root)
+        updateTimeline()
     }
 
     @Deprecated("Use the document picker result callback")
@@ -208,8 +210,35 @@ class MainActivity : Activity() {
         setOnClickListener { action() }
     }
 
+    private fun adjustSelectedActor(deltaX: Float) {
+        if (selectedActorId <= 0) return
+        currentTransform[0] += deltaX
+        NativeBridge.nativeSceneSetTransform(selectedActorId, currentTransform)
+        renderer.setActorPosition(selectedActorId - 1, currentTransform[0],
+            currentTransform[1] + 0.55f, currentTransform[2])
+        updateTimelineLabel()
+    }
+
     private fun updateTimeline() {
-        timelineLabel.text = "TIMELINE     %02d:%02d  •  %d keyframes".format(frame / 1440, frame / 24 % 60, keyCount)
+        if (selectedActorId > 0) {
+            NativeBridge.nativeSceneGetTransform(selectedActorId, frame.toFloat())?.let {
+                currentTransform = it
+                renderer.setActorPosition(selectedActorId - 1, it[0], it[1] + 0.55f, it[2])
+            }
+        }
+        updateTimelineLabel()
+    }
+
+    private fun updateTimelineLabel() {
+        timelineLabel.text = "TIMELINE     %02d:%02d  •  %d keyframes  •  X %.2f".format(
+            frame / 1440, frame / 24 % 60, keyCount, currentTransform[0]
+        )
+    }
+
+    override fun onDestroy() {
+        isPlaying = false
+        playbackHandler.removeCallbacks(playbackTask)
+        super.onDestroy()
     }
 }
 
@@ -239,6 +268,10 @@ private class SceneRenderer(initialActors: Int) : GLSurfaceView.Renderer {
 
     fun setActorCount(value: Int) {
         NativeBridge.nativeViewportSetActors(value)
+    }
+
+    fun setActorPosition(index: Int, x: Float, y: Float, z: Float) {
+        NativeBridge.nativeViewportSetActorPosition(index, x, y, z)
     }
 
     fun orbit(dx: Float, dy: Float) {
