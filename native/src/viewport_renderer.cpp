@@ -116,12 +116,13 @@ extern "C" void GSFM_ViewportSetModel(const float*data,int count,const uint8_t*r
 }
 extern "C" void GSFM_ViewportDraw(){
  ensureProgram();if(!program)return;glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
- float cy,cp,px,py;int count,q;std::vector<Transform> ts;std::vector<int> types;std::vector<V> imported;
- {std::lock_guard<std::mutex>l(stateMutex);cy=yaw;cp=pitch;px=panX;py=panY;count=actorCount;q=quality;ts=transforms;types=primitiveTypes;imported=modelVertices;}
+ float cy,cp,px,py;int count,q;bool useSceneCamera;Vec3 cameraPosition,cameraTarget;float cameraFov;std::vector<Transform> ts;std::vector<int> types;std::vector<V> imported;
+ {std::lock_guard<std::mutex>l(stateMutex);cy=yaw;cp=pitch;px=panX;py=panY;count=actorCount;q=quality;useSceneCamera=sceneCameraEnabled;cameraPosition=sceneCameraPosition;cameraTarget=sceneCameraTarget;cameraFov=sceneCameraFov;ts=transforms;types=primitiveTypes;imported=modelVertices;}
  const float renderScale=q==0?.5f:(q==1?.75f:1.f);const int rw=std::max(1,(int)(width*renderScale)),rh=std::max(1,(int)(height*renderScale));glViewport((width-rw)/2,(height-rh)/2,rw,rh);
  uploadTexture();const float pi=3.14159265f,yr=cy*pi/180,pr=cp*pi/180,radius=8.5f;
- Vec3 target={px,py,0},eye={radius*std::cos(pr)*std::sin(yr)+px,radius*std::sin(pr)+1+py,radius*std::cos(pr)*std::cos(yr)};
- Mat4 proj,view,vp;perspective(48*pi/180,(float)width/(float)height,.05f,500,proj);lookAt(eye,target,{0,1,0},view);multiply(proj,view,vp);glUseProgram(program);
+ Vec3 target=useSceneCamera?cameraTarget:Vec3{px,py,0};
+ Vec3 eye=useSceneCamera?cameraPosition:Vec3{radius*std::cos(pr)*std::sin(yr)+px,radius*std::sin(pr)+1+py,radius*std::cos(pr)*std::cos(yr)};
+ Mat4 proj,view,vp;perspective((useSceneCamera?cameraFov:48.f)*pi/180,(float)width/(float)height,.05f,500,proj);lookAt(eye,target,{0,1,0},view);multiply(proj,view,vp);glUseProgram(program);
  glUniform1i(uTextured,0);
  // Grid as thin line segments, deliberately independent of object transforms.
  static const std::vector<V> unused;
