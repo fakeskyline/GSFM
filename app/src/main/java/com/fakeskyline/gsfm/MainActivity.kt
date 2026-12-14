@@ -306,8 +306,19 @@ class MainActivity : Activity() {
     @Deprecated("Document picker callback")
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode!=PICK_MODEL||resultCode!=RESULT_OK)return
+        if(resultCode!=RESULT_OK)return
         val uri:Uri=data?.data?:return
+        if(requestCode==PICK_EXPORT){renderMovie(uri);return}
+        if(requestCode==PICK_TEXTURE){
+            try {
+                val bytes=contentResolver.openInputStream(uri)?.use{it.readBytes()}?:error("Cannot read texture MDL")
+                require(bytes.size<=64*1024*1024){"Texture MDL exceeds 64 MiB"}
+                Toast.makeText(this,NativeBridge.nativeImportTextureMdl(bytes),Toast.LENGTH_LONG).show()
+                viewport.requestRender()
+            }catch(e:Exception){Toast.makeText(this,"Texture import failed: ${e.message}",Toast.LENGTH_LONG).show()}
+            return
+        }
+        if(requestCode!=PICK_MODEL)return
         try {
             val bytes=contentResolver.openInputStream(uri)?.use{input->
                 val out=java.io.ByteArrayOutputStream();val buffer=ByteArray(8192);var total=0
@@ -326,7 +337,121 @@ class MainActivity : Activity() {
     }
 
     private fun exportMovie() {
-        Toast.makeText(this,"Movie export requires the encoder module; use the Render settings to choose FPS and quality.",Toast.LENGTH_LONG).show()
+        if(Build.VERSION.SDK_INT<24){Toast.makeText(this,"MP4 export requires Android 7.0+",Toast.LENGTH_LONG).show();return}
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply{
+            addCategory(Intent.CATEGORY_OPENABLE);type="video/mp4";putExtra(Intent.EXTRA_TITLE,"GSFM_Render.mp4")
+        }
+        startActivityForResult(intent,PICK_EXPORT)
+    }
+
+    private fun renderMovie(destination:Uri) {
+        Toast.makeText(this,"Rendering H.264 MP4…",Toast.LENGTH_LONG).show()
+        Thread {
+            var codec:MediaCodec?=null
+            var muxer:MediaMuxer?=null
+            var muxerStarted=false
+            val temp=File(cacheDir,"gsfm_render_${System.currentTimeMillis()}.mp4")
+            try {
+                val w=(viewport.width/2)*2;val h=(viewport.height/2)*2
+                require(w>=2&&h>=2){"Viewport is too small"}
+                val mime=MediaFormat.MIMETYPE_VIDEO_AVC
+                val encoder=MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull { info ->
+                    info.isEncoder&&info.supportedTypes.any{it.equals(mime,true)}&&
+                        info.getCapabilitiesForType(mime).colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)
+                }?:error("No compatible H.264 encoder found")
+                codec=MediaCodec.createByCodecName(encoder.name)
+                val format=MediaFormat.createVideoFormat(mime,w,h).apply{
+                    setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar)
+                    setInteger(MediaFormat.KEY_BIT_RATE,(w*h*fps*.12f).toInt().coerceAtLeast(800_000))
+                    setInteger(MediaFormat.KEY_FRAME_RATE,fps)
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,2)
+                }
+                codec.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);codec.start()
+                muxer=MediaMuxer(temp.absolutePath,MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                val bufferInfo=MediaCodec.BufferInfo()
+                var track=-1
+                fun drain(end:Boolean) {
+                    while(true) {
+                        val index=codec!!.dequeueOutputBuffer(bufferInfo,if(end)10_000 else 0)
+                        when {
+                            index==MediaCodec.INFO_TRY_AGAIN_LATER->{if(!end)return}
+                            index==MediaCodec.INFO_OUTPUT_FORMAT_CHANGED->{
+                                check(!muxerStarted){"Encoder format changed twice"}
+                                track=muxer!!.addTrack(codec!!.outputFormat);muxer!!.start();muxerStarted=true
+                            }
+                            index>=0->{
+                                val output=codec!!.getOutputBuffer(index)
+                                if(bufferInfo.size>0&&muxerStarted&&output!=null&&
+                                    (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0){
+                                    output.position(bufferInfo.offset);output.limit(bufferInfo.offset+bufferInfo.size)
+                                    muxer!!.writeSampleData(track,output,bufferInfo)
+                                }
+                                val eos=(bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0
+                                codec!!.releaseOutputBuffer(index,false)
+                                if(eos)return
+                            }
+                        }
+                    }
+                }
+                val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+                for(f in 0..240) {
+                    val latch=CountDownLatch(1)
+                    val copyResult=AtomicInteger(PixelCopy.ERROR_UNKNOWN)
+                    runOnUiThread {
+                        frame=f;timelineSeekBar.progress=frame;updateTimeline();viewport.requestRender()
+                        handler.postDelayed({
+                            PixelCopy.request(viewport,bitmap,{result->copyResult.set(result);latch.countDown()},handler)
+                        },100L)
+                    }
+                    check(latch.await(5,TimeUnit.SECONDS)){"Frame capture timed out at $f"}
+                    check(copyResult.get()==PixelCopy.SUCCESS){"Frame capture failed at $f"}
+                    val yuv=bitmapToNv12(bitmap,w,h)
+                    val inputIndex=codec.dequeueInputBuffer(10_000)
+                    check(inputIndex>=0){"Encoder input buffer timed out"}
+                    val input=codec.getInputBuffer(inputIndex)?:error("Encoder input buffer missing")
+                    input.clear();input.put(yuv)
+                    codec.queueInputBuffer(inputIndex,0,yuv.size,f*1_000_000L/fps,0)
+                    drain(false)
+                }
+                val eos=codec.dequeueInputBuffer(10_000)
+                check(eos>=0){"Could not finish encoder stream"}
+                codec.queueInputBuffer(eos,0,0,241*1_000_000L/fps,MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                drain(true)
+                bitmap.recycle()
+                codec.stop();codec.release();codec=null
+                if(muxerStarted)muxer!!.stop()
+                muxer!!.release();muxer=null
+                contentResolver.openOutputStream(destination,"w")?.use{out->temp.inputStream().use{it.copyTo(out)}}?:error("Cannot write MP4 file")
+                runOnUiThread{frame=0;timelineSeekBar.progress=0;updateTimeline();viewport.requestRender();Toast.makeText(this,"MP4 render complete",Toast.LENGTH_LONG).show()}
+            }catch(e:Exception){
+                runOnUiThread{Toast.makeText(this,"Render failed: ${e.message}",Toast.LENGTH_LONG).show()}
+            }finally{
+                try{codec?.stop()}catch(_:Exception){}
+                try{codec?.release()}catch(_:Exception){}
+                try{if(muxerStarted)muxer?.stop()}catch(_:Exception){}
+                try{muxer?.release()}catch(_:Exception){}
+                temp.delete()
+            }
+        }.start()
+    }
+
+    private fun bitmapToNv12(bitmap:Bitmap,w:Int,h:Int):ByteArray {
+        val pixels=IntArray(w*h);bitmap.getPixels(pixels,0,w,0,0,w,h)
+        val out=ByteArray(w*h*3/2);var yi=0;var uv=w*h
+        for(y in 0 until h)for(x in 0 until w){
+            val c=pixels[y*w+x];val r=(c shr 16)and 255;val g=(c shr 8)and 255;val b=c and 255
+            out[yi++]=(((66*r+129*g+25*b+128) shr 8)+16).coerceIn(0,255).toByte()
+            if(y%2==0&&x%2==0){
+                var u=0;var v=0
+                for(dy in 0..1)for(dx in 0..1){
+                    val q=pixels[(y+dy)*w+x+dx];val rr=(q shr 16)and 255;val gg=(q shr 8)and 255;val bb=q and 255
+                    u+=((-38*rr-74*gg+112*bb+128) shr 8)+128
+                    v+=((112*rr-94*gg-18*bb+128) shr 8)+128
+                }
+                out[uv++]=(u/4).coerceIn(0,255).toByte();out[uv++]=(v/4).coerceIn(0,255).toByte()
+            }
+        }
+        return out
     }
 
     private fun actionButton(label:String,action:()->Unit)=Button(this).apply{
