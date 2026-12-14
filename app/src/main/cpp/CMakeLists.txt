@@ -3,6 +3,7 @@ project(gsfm_native LANGUAGES C CXX)
 
 add_library(gsfm_native SHARED
     ../../../../native/src/goldsrc_mdl.cpp
+    ../../../../native/src/viewport_renderer.cpp
     ../../../../native/src/jni_bridge.cpp
 )
 
@@ -19,4 +20,5 @@ target_compile_options(gsfm_native PRIVATE
 )
 
 find_library(log-lib log)
-target_link_libraries(gsfm_native PRIVATE ${log-lib})
+find_library(gles-lib GLESv2)
+target_link_libraries(gsfm_native PRIVATE ${log-lib} ${gles-lib})
