@@ -77,7 +77,7 @@ class MainActivity : Activity() {
             setPadding(dp(12),dp(8),dp(12),dp(8))
             setBackgroundColor(Color.rgb(23,26,32))
         })
-        viewport = OrbitSurface().apply {
+        viewport = OrbitSurface(this).apply {
             setEGLContextClientVersion(2)
             setRenderer(renderer)
             renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
@@ -273,10 +273,7 @@ class MainActivity : Activity() {
         val rates=intArrayOf(24,30,60,120)
         AlertDialog.Builder(this).setTitle("Timeline / render FPS")
             .setSingleChoiceItems(arrayOf("24 FPS","30 FPS","60 FPS","120 FPS"),rates.indexOf(fps)){d,i->
-                fps=rates[i];NativeBridge.nativeSceneReset(fps,240)
-                // Recreate native scene records without losing current visible editor items.
-                items.forEach { val id=NativeBridge.nativeSceneAddObject(if(it.primitive==4)2 else 1); if(id>0)NativeBridge.nativeSceneSetTransform(id,currentTransform) }
-                selectedActorId=items.lastOrNull()?.id?:0
+                fps=rates[i]
                 updateTimelineLabel();d.dismiss()
             }.setNegativeButton("Cancel",null).show()
     }
