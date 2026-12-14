@@ -107,8 +107,8 @@ class MainActivity : Activity() {
             renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
             setOnGesture { dx,dy ->
                 when(tool) {
-                    "ORBIT" -> renderer.orbit(dx,dy)
-                    "PAN" -> renderer.pan(dx,dy)
+                    "ORBIT" -> { renderer.orbit(dx,dy); gizmoOverlay.invalidate() }
+                    "PAN" -> { renderer.pan(dx,dy); gizmoOverlay.invalidate() }
                     "ROTATE" -> transformSelected(1,dy*.55f,dx*.55f)
                     "SCALE" -> transformSelected(2,dx*.012f,0f)
                 }
@@ -312,6 +312,7 @@ class MainActivity : Activity() {
         if(selectedActorId<=0)return
         NativeBridge.nativeSceneSetTransform(selectedActorId,currentTransform)
         renderer.setActorTransform(selectedIndex,currentTransform)
+        gizmoOverlay.setWorldPosition(currentTransform[0],currentTransform[1],currentTransform[2])
         updateTimelineLabel();gizmoOverlay.invalidate();viewport.requestRender()
     }
     private fun addKeyframe() {
@@ -325,6 +326,7 @@ class MainActivity : Activity() {
             currentTransform=it;renderer.setActorTransform(selectedIndex,it)
             if(items.getOrNull(selectedIndex)?.name?.startsWith("Camera")==true)updateSceneCamera()
         }
+        gizmoOverlay.setWorldPosition(currentTransform[0],currentTransform[1],currentTransform[2])
         gizmoOverlay.invalidate()
         updateTimelineLabel()
     }
@@ -614,13 +616,24 @@ private class TransformGizmoView(
     private var lastY = 0f
     private var cx = 0f
     private var cy = 0f
+    private var worldX = 0f
+    private var worldY = 0f
+    private var worldZ = 0f
+    fun setWorldPosition(x:Float,y:Float,z:Float) {
+        worldX=x;worldY=y;worldZ=z
+        invalidate()
+    }
+    private fun updateProjectedCenter() {
+        val point=NativeBridge.nativeViewportProjectPoint(worldX,worldY,worldZ)
+        if(point!=null&&point.size>=2){cx=point[0];cy=point[1]}
+    }
     private val length get() = 70f * resources.displayMetrics.density
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         if (mode != "MOVE") return
-        cx = width * .5f
-        cy = height * .5f
+        updateProjectedCenter()
+        if(cx < -100f || cy < -100f || cx > width+100f || cy > height+100f)return
         drawAxis(canvas, cx + length, cy, android.graphics.Color.rgb(239, 83, 80), "X")
         drawAxis(canvas, cx, cy - length, android.graphics.Color.rgb(102, 214, 132), "Y")
         drawAxis(canvas, cx + length * .68f, cy + length * .68f, android.graphics.Color.rgb(86, 156, 255), "Z")
@@ -652,8 +665,8 @@ private class TransformGizmoView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
-                cx = width * .5f
-                cy = height * .5f
+                updateProjectedCenter()
+                if(cx < -100f || cy < -100f || cx > width+100f || cy > height+100f)return false
                 val l = length
                 val ends = arrayOf(floatArrayOf(cx+l,cy),floatArrayOf(cx,cy-l),floatArrayOf(cx+l*.68f,cy+l*.68f))
                 activeAxis = -1
