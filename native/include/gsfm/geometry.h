@@ -25,7 +25,7 @@ int gsfm_studio_decode_mesh(const GsfmStudioView *view,
                             int32_t skin_family,
                             GsfmStudioMeshData *out,
                             char *error, size_t error_capacity);
-void gsfm_studio_free_mesh(GsfmStudioMeshData *mesh);
+void gsfm_studio_free_mesh(GsfmStudioMeshData *mesh);\nint gsfm_studio_skin_mesh(GsfmStudioMeshData *mesh,\n                          const float *bone_matrices, int32_t bone_count);
 
 #ifdef __cplusplus
 }
