@@ -2,12 +2,17 @@
 #include "gsfm/studio.h"
 #include "gsfm/scene.h"
 #include "gsfm/geometry.h"
+#include "gsfm/animation.h"
+#include "gsfm/skeleton.h"
 
 #include <jni.h>
 #include <cstdint>
 #include <cstring>
 #include <string>
 #include <vector>
+
+extern "C" void GSFM_ViewportSetGeometry(const float* vertices,int vertexCount);
+extern "C" void GSFM_ViewportSetTexture(const uint8_t* rgba,int width,int height);
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_fakeskyline_gsfm_NativeBridge_inspectMdl(
@@ -47,6 +52,118 @@ Java_com_fakeskyline_gsfm_NativeBridge_inspectMdl(
         "  |  Controllers: " + std::to_string(header.num_bone_controllers) +
         "\\nMDL tables validated; texture palettes checked.";
     return env->NewStringUTF(report.c_str());
+}
+
+
+
+namespace {
+std::vector<uint8_t> gImportedModelBytes;
+std::vector<std::vector<uint8_t>> gSequenceGroupBytes(256);
+int32_t gActiveSequence = 0;
+int32_t gActiveSkinFamily = 0;
+
+void MultiplyMatrix(const float a[16],const float b[16],float out[16]){
+ float result[16]{};
+ for(int col=0;col<4;col++)for(int row=0;row<4;row++)for(int k=0;k<4;k++)
+  result[col*4+row]+=a[k*4+row]*b[col*4+k];
+ std::memcpy(out,result,sizeof(result));
+}
+void InvertRigidMatrix(const float in[16],float out[16]){
+ std::fill(out,out+16,0.f);out[15]=1.f;
+ for(int col=0;col<3;col++)for(int row=0;row<3;row++)out[col*4+row]=in[row*4+col];
+ out[12]=-(out[0]*in[12]+out[4]*in[13]+out[8]*in[14]);
+ out[13]=-(out[1]*in[12]+out[5]*in[13]+out[9]*in[14]);
+ out[14]=-(out[2]*in[12]+out[6]*in[13]+out[10]*in[14]);
+}
+void ConvertTexture(const GsfmStudioTextureInfo& texture,std::vector<uint8_t>& rgba){
+ if(texture.width<=0||texture.height<=0||texture.width>2048||texture.height>2048)return;
+ const size_t count=(size_t)texture.width*(size_t)texture.height;
+ rgba.resize(count*4u);
+ for(size_t i=0;i<count;i++){
+  const uint8_t index=texture.indexed_pixels[i];
+  if(index<texture.palette_entries){
+   rgba[i*4u]=texture.palette_rgb[(size_t)index*3u];
+   rgba[i*4u+1u]=texture.palette_rgb[(size_t)index*3u+1u];
+   rgba[i*4u+2u]=texture.palette_rgb[(size_t)index*3u+2u];
+  }else rgba[i*4u]=rgba[i*4u+1u]=rgba[i*4u+2u]=255;
+  rgba[i*4u+3u]=255;
+ }
+}
+bool RebuildImportedModel(int32_t frame){
+ if(gImportedModelBytes.empty())return false;
+ GsfmStudioView view{};char error[160]{};
+ if(!gsfm_studio_open(gImportedModelBytes.data(),gImportedModelBytes.size(),&view,error,sizeof(error)))return false;
+ const int boneCount=view.header->num_bones;
+ std::vector<float> bindPose((size_t)boneCount*6u,0.f),pose((size_t)boneCount*6u,0.f);
+ std::vector<float> bindMatrices((size_t)boneCount*16u,0.f),currentMatrices((size_t)boneCount*16u,0.f),skinMatrices((size_t)boneCount*16u,0.f);
+ GsfmStudioSequence sequence{};bool hasSequence=gsfm_studio_get_sequence(&view,gActiveSequence,&sequence)!=0;
+ const uint8_t* groupData=nullptr;size_t groupSize=0;
+ if(hasSequence&&sequence.sequence_group>0&&sequence.sequence_group<(int32_t)gSequenceGroupBytes.size()){
+  const auto& group=gSequenceGroupBytes[(size_t)sequence.sequence_group];
+  if(!group.empty()){groupData=group.data();groupSize=group.size();}
+ }
+ for(int32_t b=0;b<boneCount;b++){
+  GsfmStudioBone bone{};if(!gsfm_studio_get_bone(&view,b,&bone))return false;
+  for(int ch=0;ch<6;ch++)bindPose[(size_t)b*6u+(size_t)ch]=pose[(size_t)b*6u+(size_t)ch]=bone.value[ch];
+  if(hasSequence&&(sequence.sequence_group==0||groupData!=nullptr)){
+   float sampled[6]{};
+   const int sampleFrame=std::clamp(frame,0,sequence.num_frames-1);
+   if(gsfm_studio_sample_bone(&view,gActiveSequence,groupData,groupSize,0,b,sampleFrame,sampled))
+    for(int ch=0;ch<6;ch++)pose[(size_t)b*6u+(size_t)ch]=sampled[ch];
+  }
+ }
+ bool canSkin=boneCount>0&&gsfm_studio_build_bone_matrices(&view,bindPose.data(),bindMatrices.data(),bindMatrices.size())&&
+  gsfm_studio_build_bone_matrices(&view,pose.data(),currentMatrices.data(),currentMatrices.size());
+ if(canSkin){
+  for(int32_t b=0;b<boneCount;b++){
+   float inverseBind[16],skin[16];
+   InvertRigidMatrix(bindMatrices.data()+(size_t)b*16u,inverseBind);
+   MultiplyMatrix(currentMatrices.data()+(size_t)b*16u,inverseBind,skin);
+   std::memcpy(skinMatrices.data()+(size_t)b*16u,skin,sizeof(skin));
+  }
+ }
+ std::vector<float> vertices;std::vector<uint8_t> rgba;int textureWidth=0,textureHeight=0;
+ for(int32_t p=0;p<view.header->num_body_parts;p++){
+  GsfmStudioBodyPart part{};if(!gsfm_studio_get_body_part(&view,p,&part))continue;
+  for(int32_t m=0;m<part.num_models;m++){
+   GsfmStudioModel model{};if(!gsfm_studio_get_model(&view,&part,m,&model))continue;
+   for(int32_t k=0;k<model.num_meshes;k++){
+    GsfmStudioMesh mesh{};GsfmStudioMeshData decoded{};
+    if(!gsfm_studio_get_mesh(&view,&model,k,&mesh)||
+       !gsfm_studio_decode_mesh(&view,&model,&mesh,gActiveSkinFamily,&decoded,error,sizeof(error)))continue;
+    if(canSkin)gsfm_studio_skin_mesh(&decoded,skinMatrices.data(),boneCount);
+    for(int32_t i=0;i<decoded.vertex_count;i++){
+     const auto& q=decoded.vertices[i];
+     vertices.insert(vertices.end(),{q.position[0],q.position[1],q.position[2],q.normal[0],q.normal[1],q.normal[2],q.uv[0],q.uv[1]});
+    }
+    if(rgba.empty()){
+     GsfmStudioTextureInfo tex{};
+     if(gsfm_studio_get_texture(&view,decoded.texture_index,&tex)){
+      ConvertTexture(tex,rgba);textureWidth=tex.width;textureHeight=tex.height;
+     }
+    }
+    gsfm_studio_free_mesh(&decoded);
+   }
+  }
+ }
+ if(vertices.empty())return false;
+ // GoldSrc studio coordinates use Z-up; map them into the editor's Y-up space and fit the model to the viewport.
+ float minimum[3]={vertices[0],vertices[1],vertices[2]},maximum[3]={vertices[0],vertices[1],vertices[2]};
+ for(size_t i=0;i<vertices.size();i+=8u){
+  const float x=vertices[i],y=vertices[i+1u],z=vertices[i+2u];
+  vertices[i]=x;vertices[i+1u]=z;vertices[i+2u]=-y;
+  const float nx=vertices[i+3u],ny=vertices[i+4u],nz=vertices[i+5u];
+  vertices[i+3u]=nx;vertices[i+4u]=nz;vertices[i+5u]=-ny;
+  for(int axis=0;axis<3;axis++){minimum[axis]=std::min(minimum[axis],vertices[i+(size_t)axis]);maximum[axis]=std::max(maximum[axis],vertices[i+(size_t)axis]);}
+ }
+ const float extent=std::max({maximum[0]-minimum[0],maximum[1]-minimum[1],maximum[2]-minimum[2],0.001f});
+ const float scale=2.2f/extent;
+ for(size_t i=0;i<vertices.size();i+=8u)for(int axis=0;axis<3;axis++)
+  vertices[i+(size_t)axis]=(vertices[i+(size_t)axis]-(minimum[axis]+maximum[axis])*.5f)*scale;
+ GSFM_ViewportSetGeometry(vertices.data(),static_cast<int>(vertices.size()/8u));
+ if(!rgba.empty())GSFM_ViewportSetTexture(rgba.data(),textureWidth,textureHeight);
+ return true;
+}
 }
 
 
@@ -196,6 +313,39 @@ Java_com_fakeskyline_gsfm_NativeBridge_nativeImportMdl(JNIEnv* env, jclass, jbyt
         "\nTriangles: "+std::to_string(triangles)+
         (rgba.empty()?"\nTexture: external or unavailable":"\nTexture: embedded palette converted to RGBA");
     return env->NewStringUTF(report.c_str());
+}
+
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeSetModelFrame(JNIEnv*,jclass,jint frame){RebuildImportedModel(static_cast<int32_t>(frame));}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeGetSkinFamilyCount(JNIEnv*,jclass){
+ if(gImportedModelBytes.empty())return 0;GsfmStudioView v{};char e[64]{};
+ return gsfm_studio_open(gImportedModelBytes.data(),gImportedModelBytes.size(),&v,e,sizeof(e))?v.header->num_skin_families:0;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeSetSkinFamily(JNIEnv*,jclass,jint family){
+ gActiveSkinFamily=std::max(0,static_cast<int32_t>(family));RebuildImportedModel(0);
+}
+extern "C" JNIEXPORT jint JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeGetSequenceCount(JNIEnv*,jclass){
+ if(gImportedModelBytes.empty())return 0;GsfmStudioView v{};char e[64]{};
+ return gsfm_studio_open(gImportedModelBytes.data(),gImportedModelBytes.size(),&v,e,sizeof(e))?v.header->num_sequences:0;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeSetSequence(JNIEnv*,jclass,jint sequence){
+ gActiveSequence=std::max(0,static_cast<int32_t>(sequence));RebuildImportedModel(0);
+}
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_fakeskyline_gsfm_NativeBridge_nativeLoadSequenceGroup(JNIEnv* env,jclass,jint groupIndex,jbyteArray bytesArray){
+ if(bytesArray==nullptr||groupIndex<=0||groupIndex>=256)return env->NewStringUTF("Invalid sequence group input");
+ const jsize length=env->GetArrayLength(bytesArray);
+ if(length<=0||length>64*1024*1024)return env->NewStringUTF("Sequence group exceeds 64 MiB");
+ auto& target=gSequenceGroupBytes[(size_t)groupIndex];target.resize((size_t)length);
+ env->GetByteArrayRegion(bytesArray,0,length,reinterpret_cast<jbyte*>(target.data()));
+ if(env->ExceptionCheck()){target.clear();return nullptr;}
+ const bool updated=RebuildImportedModel(0);
+ return env->NewStringUTF(updated?"External GoldSrc sequence group loaded":"Sequence group stored; choose a sequence that references this group");
 }
 
 extern "C" JNIEXPORT jstring JNICALL
