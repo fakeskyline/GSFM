@@ -128,6 +128,22 @@ extern "C" void GSFM_ViewportOrbit(float dx,float dy) {
 extern "C" void GSFM_ViewportSetActors(int count) {
     std::lock_guard<std::mutex> lock(gStateMutex);
     gActors=std::clamp(count,1,128);
+    const std::size_t oldSize = gActorPositions.size();
+    gActorPositions.resize(static_cast<std::size_t>(gActors));
+    for (std::size_t i=oldSize; i<gActorPositions.size(); ++i) {
+        gActorPositions[i] = {
+            (static_cast<float>(i%4)-1.5f)*1.35f,
+            .55f,
+            -static_cast<float>(i/4)*1.45f
+        };
+    }
+}
+extern "C" void GSFM_ViewportSetActorPosition(int index, float x, float y, float z) {
+    std::lock_guard<std::mutex> lock(gStateMutex);
+    if (index < 0 || index >= gActors) return;
+    const std::size_t at = static_cast<std::size_t>(index);
+    if (at >= gActorPositions.size()) gActorPositions.resize(at+1u);
+    gActorPositions[at] = {x,y,z};
 }
 extern "C" void GSFM_ViewportDraw() {
     if(!gProgram) return;
@@ -148,9 +164,10 @@ extern "C" void GSFM_ViewportDraw() {
     Draw(xAxis,GL_LINES,vp,0,0,0,.82f,.28f,.28f);
     Draw(zAxis,GL_LINES,vp,0,0,0,.28f,.72f,.40f);
     for(int i=0;i<actors;i++){
-        const float x=(static_cast<float>(i%4)-1.5f)*1.35f;
-        const float z=-static_cast<float>(i/4)*1.45f;
+        const Vec3 position = static_cast<std::size_t>(i) < actorPositions.size()
+            ? actorPositions[static_cast<std::size_t>(i)] : Vec3{0,.55f,0};
         const bool selected=(i==0);
-        Draw(gCube,GL_TRIANGLES,vp,x,.55f,z,selected?.28f:.48f,selected?.68f:.55f,selected?.98f:.67f);
+        Draw(gCube,GL_TRIANGLES,vp,position.x,position.y,position.z,
+             selected?.28f:.48f,selected?.68f:.55f,selected?.98f:.67f);
     }
 }
