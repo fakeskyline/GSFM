@@ -13,7 +13,8 @@ public final class NativeBridge {
      * The native parser validates all top-level offsets before reading tables.
      */
     public static native String inspectMdl(byte[] fileBytes);
-    public static native String nativeImportMdl(byte[] fileBytes);\n    public static native String nativeImportTextureMdl(byte[] fileBytes);
+    public static native String nativeImportMdl(byte[] fileBytes);
+    public static native String nativeImportTextureMdl(byte[] fileBytes);
     public static native void nativeSceneReset(int fps, int durationFrames);
     public static native int nativeSceneAddObject(int type);
     public static native boolean nativeSceneSetTransform(int objectId, float[] transform);
@@ -28,5 +29,6 @@ public final class NativeBridge {
     public static native void nativeViewportSetActorTransform(int index, float[] transform);
     public static native void nativeViewportSetActorPrimitive(int index, int type);
     public static native void nativeViewportPanCamera(float dx, float dy);
-    public static native void nativeViewportSetQuality(int quality);\n    public static native void nativeViewportSetLight(float x,float y,float z,float r,float g,float b,float power);
+    public static native void nativeViewportSetQuality(int quality);
+    public static native void nativeViewportSetLight(float x,float y,float z,float r,float g,float b,float power);
 }
